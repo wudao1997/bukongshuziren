@@ -1,4 +1,12 @@
 import { confirmDialog, triConfirmDialog } from "./ui.js";
+// 免密直登：服务器到期/离线时绕过登录界面直接进入主界面（详见 gongneng/mianmidenglu.js）。
+import {
+  isOfflineDirectLogin,
+  ensureOfflineAuthUser,
+  shouldTreatAsAuthed,
+  shouldSkipCloudTokenVerify,
+  getDirectLoginHomePath
+} from "./gongneng/mianmidenglu.js";
 
 function parseHash() {
   const raw = window.location.hash || "";
@@ -7,6 +15,11 @@ function parseHash() {
   const path = (pathPart || "/home").startsWith("/") ? pathPart || "/home" : `/${pathPart}`;
   const query = new URLSearchParams(queryPart || "");
   return { path, query };
+}
+
+// 判断路由路径是否为登录页（含空哈希的默认首页场景由调用方另行处理）。
+function requestedIsLogin(path) {
+  return String(path || "") === "/login";
 }
 
 function wait(ms) {
@@ -29,6 +42,11 @@ function clearAuth(reason) {
 }
 
 function isAuthed() {
+  // 免密直登：确保本地有离线超级管理员身份，并一律视为已登录。
+  if (shouldTreatAsAuthed()) {
+    ensureOfflineAuthUser();
+    return true;
+  }
   try {
     const raw = localStorage.getItem("auth.user");
     if (!raw) return false;
@@ -178,6 +196,8 @@ export function createRouter({ routes, outletId, onRouteChange, resolvePath }) {
   }
 
   async function verifySessionTokenIfNeeded() {
+    // 免密直登：跳过云端会话凭证校验（服务器到期时该校验必然失败）。
+    if (shouldSkipCloudTokenVerify()) return { ok: true, skipped: true };
     const auth = readAuth();
     if (!auth) return { ok: false, reason: "未登录" };
     if (!auth.sessionToken) {
@@ -219,6 +239,14 @@ export function createRouter({ routes, outletId, onRouteChange, resolvePath }) {
     if (!outlet) throw new Error(`Missing outlet #${outletId}`);
 
     const { path, query } = parseHash();
+    // 免密直登：无论如何不进入登录页，统一改为首页。
+    if (isOfflineDirectLogin() && (requestedIsLogin(path))) {
+      const homePath = getDirectLoginHomePath();
+      if (window.location.hash !== `#${homePath}`) {
+        window.location.hash = `#${homePath}`;
+        return;
+      }
+    }
     const authed = isAuthed();
     const requested = path || "/home";
     if (!authed && !PUBLIC_ROUTES.has(requested)) {

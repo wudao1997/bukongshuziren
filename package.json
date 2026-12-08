@@ -1,6 +1,6 @@
 {
   "name": "bukong-ip-agent",
-  "version": "0.7.3",
+  "version": "0.7.6",
   "private": true,
   "author": "不空科技",
   "description": "不空IP智能体桌面端安装包工程。",
@@ -19,7 +19,7 @@
     "productName": "不空IP智能体",
     "artifactName": "${productName}-v${version}.${ext}",
     "compression": "store",
-    "icon": "renderer/assets/bukong-logo.ico",
+    "icon": "../bukong.ico",
     "copyright": "Copyright © 不空科技",
     "directories": {
       "output": "dist"
@@ -42,8 +42,46 @@
       "!gongnengxiaoyanrizhi.md",
       "!tmp-*.mjs"
     ],
+    "extraFiles": [
+      {
+        "from": "gongju",
+        "to": "gongju",
+        "filter": [
+          "chuhairenshengfenli.py",
+          "chuhaishuohuaren.py",
+          "chuhaiwuhenxiufu.py",
+          "chuhaifenjingjiance.py",
+          "chuhaijingyinjiance.py"
+        ]
+      },
+      {
+        "from": "voice-preview-cache",
+        "to": "voice-preview-cache",
+        "filter": [
+          "sys_*.wav"
+        ]
+      },
+      {
+        "from": "ziti",
+        "to": "ziti",
+        "filter": [
+          "**/*.ttf",
+          "**/*.ttc",
+          "**/*.otf",
+          "**/*.TTF",
+          "**/*.TTC",
+          "**/*.OTF",
+          "chuhai50/catalog.json",
+          "chuhai50/*-OFL.txt"
+        ]
+      },
+      {
+        "from": "bgm",
+        "to": "bgm"
+      }
+    ],
     "win": {
-      "icon": "renderer/assets/bukong-logo.ico",
+      "icon": "../bukong.ico",
       "executableName": "不空IP智能体",
       "target": [
         "nsis"
@@ -52,12 +90,11 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "include": "build/anzhuangduanzidongshajincheng.nsh",
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "installerIcon": "renderer/assets/bukong-logo.ico",
-      "uninstallerIcon": "renderer/assets/bukong-logo.ico",
-      "installerHeaderIcon": "renderer/assets/bukong-logo.ico",
+      "installerIcon": "../bukong.ico",
+      "uninstallerIcon": "../bukong.ico",
+      "installerHeaderIcon": "../bukong.ico",
       "shortcutName": "不空IP智能体",
       "uninstallDisplayName": "不空IP智能体"
     }

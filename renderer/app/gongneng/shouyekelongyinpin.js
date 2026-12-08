@@ -3,6 +3,18 @@ import { buildCloudMethodUrl, isSuperAdminIdentity } from "./shenfenquanxian.js"
 
 export const HOME_CLONE_VOICE_CHANGED_EVENT = "ipfactory:cloneVoicesChanged";
 export const MIN_HOME_CLONE_SECONDS = 6;
+export const MINIMAX_MIN_CLONE_SECONDS = 10;
+
+export const MINIMAX_SPEECH_MODELS = [
+  { id: "speech-2.8-hd", label: "Speech 2.8 HD(推荐)" },
+  { id: "speech-2.8-turbo", label: "Speech 2.8 Turbo" },
+  { id: "speech-2.6-hd", label: "Speech 2.6 HD" },
+  { id: "speech-2.6-turbo", label: "Speech 2.6 Turbo" },
+  { id: "speech-02-hd", label: "Speech 02 HD" },
+  { id: "speech-02-turbo", label: "Speech 02 Turbo" },
+  { id: "speech-01-hd", label: "Speech 01 HD" },
+  { id: "speech-01-turbo", label: "Speech 01 Turbo" }
+];
 
 function readAuth() {
   try {
@@ -188,6 +200,7 @@ export async function removeCloneVoiceFromStorage(voiceId) {
 
 export function buildCloneModelCatalog(homeMediaBundleCatalog = []) {
   const configured = hasReadableProviderSecret("aliyun-bailian");
+  const minimaxConfigured = hasReadableProviderSecret("minmax");
   const cloudItems = [
     {
       id: "cloud:tts:aliyun-bailian:cosyvoice-v3.5-plus",
@@ -232,7 +245,31 @@ export function buildCloneModelCatalog(homeMediaBundleCatalog = []) {
         label: "阿里云 CosyVoice v3.5 Flash",
         configured
       }
-    }
+    },
+    ...MINIMAX_SPEECH_MODELS.map((item) => ({
+      id: `cloud:tts:minmax:${item.id}`,
+      label: item.label,
+      source: "cloud",
+      sourceLabel: "MINMAX",
+      providerId: "minmax",
+      providerLabel: "MINMAX",
+      modelId: item.id,
+      configured: minimaxConfigured,
+      modelChoice: {
+        source: "cloud",
+        sceneKey: "tts",
+        type: "TTS",
+        providerId: "minmax",
+        providerLabel: "MINMAX",
+        modelId: item.id,
+        model: item.id,
+        endpoint: "https://api.minimaxi.com/v1/t2a_v2",
+        cloneEndpoint: "https://api.minimaxi.com/v1/voice_clone",
+        fileUploadEndpoint: "https://api.minimaxi.com/v1/files/upload",
+        label: item.label,
+        configured: minimaxConfigured
+      }
+    }))
   ];
   const localItems = (Array.isArray(homeMediaBundleCatalog) ? homeMediaBundleCatalog : [])
     .filter((item) => String(item?.type || "").trim() === "TTS")
@@ -277,6 +314,7 @@ export function buildCloneModelCatalog(homeMediaBundleCatalog = []) {
 }
 
 export function getRecommendedCloneMinSeconds(selection, fallback = MIN_HOME_CLONE_SECONDS) {
+  if (isMiniMaxCloneSelection(selection)) return MINIMAX_MIN_CLONE_SECONDS;
   if (isAliyunCosyVoiceSelection(selection)) return 10;
   return Number(fallback || MIN_HOME_CLONE_SECONDS) || MIN_HOME_CLONE_SECONDS;
 }
@@ -292,11 +330,18 @@ export function isAliyunCosyVoiceSelection(selection) {
     /^cosyvoice-v3\.5-(plus|flash)$/i.test(String(selection?.modelId || selection?.modelChoice?.modelId || "").trim());
 }
 
+export function isMiniMaxCloneSelection(selection) {
+  const modelId = String(selection?.modelId || selection?.modelChoice?.modelId || "").trim().toLowerCase();
+  return String(selection?.source || "").trim() === "cloud" &&
+    String(selection?.providerId || "").trim() === "minmax" &&
+    MINIMAX_SPEECH_MODELS.some((item) => String(item.id || "").trim().toLowerCase() === modelId);
+}
+
 export async function resolveCloneModelSelection(selectedId, homeMediaBundleCatalog = []) {
   const selected = resolveSelectedCloneModel(selectedId, homeMediaBundleCatalog);
   if (!selected) return null;
-  if (!isAliyunCosyVoiceSelection(selected)) return selected;
-  const apiKey = await resolveCloudApiKeyByProvider("aliyun-bailian");
+  if (!isAliyunCosyVoiceSelection(selected) && !isMiniMaxCloneSelection(selected)) return selected;
+  const apiKey = await resolveCloudApiKeyByProvider(String(selected?.providerId || "").trim());
   if (!apiKey) return null;
   return {
     ...selected,

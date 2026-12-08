@@ -4,6 +4,9 @@ const KEY_MODELS = "ipfactory.models";
 const KEY_DEFAULT_MODEL_ID = "ipfactory.models.defaultId";
 const KEY_CLOUD_LLMS = "ipfactory.cloudLlms";
 const KEY_PUBLIC_CLOUD_LLM = "ipfactory.cloudLlms.public";
+// 本地公用模型选择优先于云端推荐；只存界面偏好，不保存替换模型的密钥。
+const KEY_PUBLIC_CLOUD_PREFERENCE = "ipfactory.cloudLlms.publicPreference";
+function publicPreference(){try{return JSON.parse(localStorage.getItem(KEY_PUBLIC_CLOUD_PREFERENCE)||"{}");}catch{return {};}}
 const KEY_ACTIVE_CLOUD_LLM_ID = "ipfactory.cloudLlms.activeId";
 const KEY_HOME_LLM_SELECTIONS = "ipfactory.home.llmSelections";
 const KEY_HOME_MEDIA_SELECTIONS = "ipfactory.home.mediaSelections";
@@ -118,7 +121,8 @@ function getPublicCloudLlm() {
     const raw = localStorage.getItem(KEY_PUBLIC_CLOUD_LLM);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return normalizeCloudLlmItem(parsed, { isPublicShared: true, enabled: true });
+    const pref=publicPreference();if(pref.hidden)return null;
+    return normalizeCloudLlmItem({...parsed,...pref}, { isPublicShared: true, enabled: true });
   } catch {
     return null;
   }
@@ -175,6 +179,11 @@ export function getCloudLlms() {
 }
 
 export function setCloudLlms(list) {
+  const current=getPublicCloudLlm();
+  if(current){
+    const retained=(Array.isArray(list)?list:[]).find(item=>item.id===current.id&&item.isPublicShared===true);
+    localStorage.setItem(KEY_PUBLIC_CLOUD_PREFERENCE,JSON.stringify(retained?{enabled:retained.enabled!==false,moduleKeys:retained.moduleKeys||[],supportedModuleKeys:retained.supportedModuleKeys||retained.moduleKeys||[]}:{hidden:true}));
+  }
   const next = (Array.isArray(list) ? list : [])
     .map((item) => normalizeCloudLlmItem(item))
     .filter(Boolean)

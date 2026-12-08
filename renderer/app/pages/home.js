@@ -1,3 +1,7 @@
+import { prepareTemplateGalleryArtwork, beautifyTemplateStore, createTemplateGalleryPreview } from "../gongneng/mobanfengmianmeihua.js";
+import { ensureLocalWangganTemplates } from "../gongneng/bendiwangganmoban.js";
+import {mountEnglishTranslation} from '../gongneng/shouyeyingwenfanyi.js';
+import { mountHomeEnhancements } from "../gongneng/shouyepeizhiyouhua.js";
 import { elFromHTML, confirmDialog } from "../ui.js";
 import { syncPageModuleVisibility, startPageModuleVisibilityLiveSync } from "../gongneng/yemianmokuaiyunkong.js";
 import {
@@ -18,6 +22,7 @@ import {
   setHomeMediaSelections
 } from "../store.js";
 import { mountShouyeYijianDaochu } from "../gongneng/shouyeyijiandaochu.js";
+import { createCloneBatch } from "../gongneng/kelongyinsebingfa.js";
 import { openShouyeHuazhonghuaFenjingModal } from "../gongneng/shouyehuazhonghuafenjing.js";
 import { createSubtitleTemplatePreviewDataUrl, createCoverTemplatePreviewDataUrl } from "../gongneng/mobanyulan.js";
 import { fetchCloudTemplates, getTemplateCloudCache, mergeTemplateCollections, splitTemplatesBySource } from "../gongneng/mubanyuntongbu.js";
@@ -25,14 +30,15 @@ import {
   buildCloneModelCatalog,
   getRecommendedCloneMinSeconds,
   isAliyunCosyVoiceSelection,
+  isMiniMaxCloneSelection,
+  MINIMAX_SPEECH_MODELS,
   resolveCloudApiKeyByProvider,
-  resolveSelectedCloneModel,
   saveCloneVoicesToJsonAndLocal,
   syncCloneVoicesFromJsonToLocal,
-  upsertCloneVoiceToStorage,
   uploadCloneReferenceAudio,
   validateCloneReferenceDuration
 } from "../gongneng/shouyekelongyinpin.js";
+import { hydrateCloudLlmApiKey, isCloudLlmRuntimeReady } from "../gongneng/yunmoxingmimiyuebuji.js";
 
 export const route = {
   path: "/home",
@@ -347,9 +353,15 @@ export const route = {
 
                 <div class="field" style="margin-top: 12px">
                   <div class="label">数字人形象</div>
+                  <div class="home-avatar-category-bar" id="home-avatar-category-bar">
+                    <button class="home-avatar-category-tab is-active" type="button" data-avatar-filter="all">全部</button>
+                    <button class="home-avatar-category-tab" type="button" data-avatar-filter="general">通用数字人</button>
+                    <button class="home-avatar-category-tab" type="button" data-avatar-filter="voice_sync">人声同步</button>
+                  </div>
                   <select id="home-avatar-select">
                     <option value="" selected>选择数字人形象</option>
                   </select>
+                  <div class="hint" id="home-avatar-category-tip">当前显示全部数字人形象。</div>
                 </div>
                 <div class="field home-module-model-field" style="margin-top: 10px">
                   <div class="home-model-field-head">
@@ -488,11 +500,11 @@ export const route = {
 
                 <div class="field home-module-model-field" style="margin-top: 10px">
                   <div class="home-model-field-head">
-                    <div class="label">瀛楀箷璇嗗埆妯″瀷</div>
-                    <span class="pill">鏈湴/浜戠鍙嫭绔嬮€夋嫨</span>
+                    <div class="label">字幕识别模型</div>
+                    <span class="pill">本地/云端可独立选择</span>
                   </div>
                   <select id="home-subbgm-asr-model">
-                    <option value="local:auto:ASR" selected>绯荤粺榛樿 ASR</option>
+                    <option value="local:auto:ASR" selected>系统默认 ASR</option>
                   </select>
                 </div>
 
@@ -1115,14 +1127,26 @@ export const route = {
               <canvas id="clone-wave" class="clone-wave" width="680" height="64" hidden></canvas>
               <div class="hint">建议10~20 秒，清晰无噪音。可录制或选择本地音频文件。</div>
             </div>
-            <div class="field" style="margin-top: 10px">
-              <div class="label">克隆模型</div>
-              <select id="clone-model-select"></select>
-              <div class="hint" id="clone-model-hint">可在这里切换本地模型和云端 CosyVoice；选择云端后会自动上传参考音频。</div>
+            <div class="field clone-batch-field" style="margin-top: 10px">
+              <div class="label">多模型合成</div>
+              <div class="clone-model-toolbar">
+                <button class="btn" id="clone-model-pick-recommended" type="button">推荐组合</button>
+                <button class="btn" id="clone-model-pick-cloud" type="button">全选云端</button>
+                <button class="btn" id="clone-model-clear" type="button">清空勾选</button>
+              </div>
+              <div class="clone-model-multi-list" id="clone-model-multi-list"></div>
+              <select id="clone-model-select" hidden></select>
+              <div class="hint" id="clone-model-hint">云端任务并行；本地 TTS 逐个加载，避免同时占满系统虚拟内存。可分别取消任务。</div>
             </div>
             <div class="field" style="margin-top: 10px">
-              <div class="label">参考文字</div>
-              <textarea id="clone-ref-text" placeholder="请输入参考文字（用于生成预览音频）..."></textarea>
+              <div class="label">试听文本</div>
+              <textarea id="clone-ref-text" placeholder="输入希望克隆音色念出的试听内容..."></textarea>
+              <div class="hint">此处只用于生成试听音频，不需要与参考音频的说话内容一致。</div>
+            </div>
+            <div class="field clone-result-field" style="margin-top: 10px">
+              <div class="label">候选试听结果</div>
+              <div class="clone-result-summary" id="clone-result-summary">生成后可试听并勾选多个音色保存。</div>
+              <div class="clone-result-list" id="clone-result-list"></div>
             </div>
             <div class="field" style="margin-top: 10px">
               <div class="label">生成日志</div>
@@ -1133,7 +1157,7 @@ export const route = {
             <button class="btn" id="clone-cancel">取消</button>
             <button class="btn" id="clone-create">一键复刻</button>
             <button class="btn btn-danger" id="clone-cancel-gen" disabled>停止生成</button>
-            <button class="btn btn-primary" id="clone-save" disabled>保存</button>
+            <button class="btn btn-primary" id="clone-save" disabled>保存选中音色</button>
           </div>
         </div>
 
@@ -1347,6 +1371,12 @@ export const route = {
       el.textContent = msg;
       document.body.appendChild(el);
       setTimeout(() => el.remove(), 1600);
+    };
+
+    const getHomeTaskToastMessage = (message, fallback = "生成失败，请查看运行日志。") => {
+      const text = String(message || "").trim();
+      if (!text) return fallback;
+      return text.length > 80 ? `${text.slice(0, 80)}...` : text;
     };
 
     const extractOverlay = root.querySelector("#extract-modal-overlay");
@@ -2251,8 +2281,14 @@ export const route = {
     const cloneAudioStatus = root.querySelector("#clone-audio-status");
     const cloneWave = root.querySelector("#clone-wave");
     const cloneModelSelect = root.querySelector("#clone-model-select");
+    const cloneModelPickRecommended = root.querySelector("#clone-model-pick-recommended");
+    const cloneModelPickCloud = root.querySelector("#clone-model-pick-cloud");
+    const cloneModelClear = root.querySelector("#clone-model-clear");
+    const cloneModelMultiList = root.querySelector("#clone-model-multi-list");
     const cloneModelHint = root.querySelector("#clone-model-hint");
     const cloneRefText = root.querySelector("#clone-ref-text");
+    const cloneResultSummary = root.querySelector("#clone-result-summary");
+    const cloneResultList = root.querySelector("#clone-result-list");
     const cloneCreate = root.querySelector("#clone-create");
     const cloneCancelGen = root.querySelector("#clone-cancel-gen");
     const cloneSave = root.querySelector("#clone-save");
@@ -2313,6 +2349,8 @@ export const route = {
     const audioTime = root.querySelector("#audio-time");
     const audioEl = root.querySelector("#audio-el");
     const audioLogBox = root.querySelector("#audio-log-box");
+    const homeAvatarCategoryBar = root.querySelector("#home-avatar-category-bar");
+    const homeAvatarCategoryTip = root.querySelector("#home-avatar-category-tip");
     const homeAvatarSelect = root.querySelector("#home-avatar-select");
     const homeVideoEmpty = root.querySelector("#home-video-empty");
     const homeVideoEl = root.querySelector("#home-video-el");
@@ -2412,18 +2450,21 @@ export const route = {
     let recordChunks = [];
     let recordedBlob = null;
     let pickedPromptFilePath = "";
-    let pendingCloneVoice = null;
+    let cloneBatchCandidates = [];
+    let cloneSelectedCandidateIds = new Set();
+    let cloneBatchSelectedModelIds = [];
+    let cloneValidationPending = false;
     let recordingStartAt = 0;
     let recordingTimer = null;
     let waveAudioCtx = null;
     let waveAnalyser = null;
     let waveSrc = null;
     let waveRaf = 0;
-    let currentCloneTaskId = "";
     let homeCloneModelId = "";
     let currentAudioTaskId = "";
     let audioHistoryCache = [];
     let homeAvatarCache = [];
+    let homeEnhancements = null;
     let homeSelectedAudioPath = "";
     let homeSelectedAvatarVideoPath = "";
     let homeTalkingVideoPath = "";
@@ -2471,6 +2512,7 @@ export const route = {
       previewingCloneReference = false;
       if (clonePreview) clonePreview.textContent = "试听";
       if (voiceModal?.hidden === false) renderVoiceModal();
+      if (cloneModal?.hidden === false) renderCloneCandidateList();
     };
 
     const toFileUrl = (p) => {
@@ -2767,7 +2809,27 @@ export const route = {
             modelId: "cosyvoice-v3.5-flash",
             label: "CosyVoice v3.5 Flash"
           }
-        }
+        },
+        ...MINIMAX_SPEECH_MODELS.map((item) => ({
+          id: `cloud:TTS:minmax:${item.id}`,
+          type: "TTS",
+          label: item.label,
+          sourceLabel: "MINMAX",
+          pendingKey: false,
+          modelChoice: {
+            source: "cloud",
+            sceneKey: "tts",
+            type: "TTS",
+            providerId: "minmax",
+            providerLabel: "MINMAX",
+            endpoint: "https://api.minimaxi.com/v1/t2a_v2",
+            cloneEndpoint: "https://api.minimaxi.com/v1/voice_clone",
+            fileUploadEndpoint: "https://api.minimaxi.com/v1/files/upload",
+            model: item.id,
+            modelId: item.id,
+            label: item.label
+          }
+        }))
       ];
     };
     const buildCloudVideoSyncOptions = () => {
@@ -2981,13 +3043,20 @@ export const route = {
       const defaultId = getPreferredPublicCloudLlmId();
       return list.find((item) => String(item?.id || "") === selectedId) || list.find((item) => String(item?.id || "") === defaultId) || list[0] || null;
     };
-    const ensureHomeCloudLlmReady = (moduleKey, tipText) => {
+    const ensureHomeCloudLlmReady = async (moduleKey, tipText) => {
       if (homeRunMode === "local") {
         toast("当前是纯本地运行模式，云端文案模型已隐藏。");
         return null;
       }
-      const active = getSelectedHomeCloudLlm(moduleKey);
-      if (active?.apiKey && active?.endpoint && active?.model) return active;
+      const selected = getSelectedHomeCloudLlm(moduleKey);
+      if (!selected) {
+        toast(tipText || "请先在“模型-云端大模型”中配置并选择一个云模型。");
+        return null;
+      }
+      // API Key 存在平台凭证库而非模型条目里，这里按 providerId 动态补齐后再判定，
+      // 避免"已配模型+已存Key"却被误报未配置（见 yunmoxingmimiyuebuji.js）。
+      const active = await hydrateCloudLlmApiKey(selected);
+      if (isCloudLlmRuntimeReady(active)) return active;
       toast(tipText || "请先在“模型-云端大模型”中配置并选择一个云模型。");
       return null;
     };
@@ -3028,6 +3097,16 @@ export const route = {
       if (ttsSource === "local") {
         if (voiceSource === "local") return { ok: true, reason: "" };
         return { ok: false, reason: "本地 TTS 不能直接使用云端克隆音色" };
+      }
+      if (ttsSource === "cloud" && ttsProviderId === "minmax") {
+        if (voiceSource !== "cloud" || String(voice?.providerId || "").trim().toLowerCase() !== "minmax") {
+          return { ok: false, reason: "当前 MINMAX TTS 只能选择 MINMAX 云端克隆音色" };
+        }
+        const targetModel = String(voice?.targetModel || "").trim().toLowerCase();
+        if (targetModel && ttsModelId && targetModel !== ttsModelId) {
+          return { ok: false, reason: `该音色只支持 ${targetModel}` };
+        }
+        return { ok: true, reason: "" };
       }
       if (ttsSource === "cloud" && ttsProviderId === "aliyun-bailian") {
         if (voiceSource !== "cloud" || String(voice?.providerId || "").trim().toLowerCase() !== "aliyun-bailian") {
@@ -3085,6 +3164,20 @@ export const route = {
         if (homeRunMode === "local") return item.source !== "cloud";
         return true;
       });
+      const isSelectableModel = (item) => !!item && !(item.source === "cloud" && item.configured === false);
+      const normalizeSelectedIds = (list = []) => {
+        const validIds = [];
+        const seen = new Set();
+        (Array.isArray(list) ? list : []).forEach((itemId) => {
+          const id = String(itemId || "").trim();
+          if (!id || seen.has(id)) return;
+          const match = catalog.find((item) => item.id === id);
+          if (!isSelectableModel(match)) return;
+          seen.add(id);
+          validIds.push(id);
+        });
+        return validIds;
+      };
       const preferredId = String(homeCloneModelId || cloneModelSelect.value || "").trim();
       const cloudOptions = catalog
         .filter((item) => item.source === "cloud")
@@ -3102,20 +3195,157 @@ export const route = {
       if (localOptions) groups.push(`<optgroup label="本地克隆模型">${localOptions}</optgroup>`);
       cloneModelSelect.innerHTML = groups.length ? groups.join("") : `<option value="">暂无可用模型</option>`;
       cloneModelSelect.disabled = !catalog.length;
-      const nextId = catalog.find((item) => item.id === preferredId)?.id || String(catalog[0]?.id || "");
+      const fallbackSelectable = catalog.find((item) => isSelectableModel(item)) || catalog[0] || null;
+      const nextId = catalog.find((item) => item.id === preferredId && isSelectableModel(item))?.id || String(fallbackSelectable?.id || "");
       cloneModelSelect.value = nextId;
       homeCloneModelId = nextId;
       const selected = catalog.find((item) => item.id === cloneModelSelect.value) || null;
+      const selectedIds = normalizeSelectedIds(cloneBatchSelectedModelIds);
+      const hasManualEmptySelection = Array.isArray(cloneBatchSelectedModelIds) && cloneBatchSelectedModelIds.length === 0;
+      cloneBatchSelectedModelIds = selectedIds.length ? selectedIds : (hasManualEmptySelection ? [] : (nextId ? [nextId] : []));
+      if (cloneModelMultiList) {
+        cloneModelMultiList.innerHTML = catalog.length
+          ? catalog
+            .map((item) => {
+              const disabled = !isSelectableModel(item);
+              const checked = cloneBatchSelectedModelIds.includes(item.id);
+              const minSeconds = getRecommendedCloneMinSeconds(item);
+              const badges = [
+                item.source === "cloud" ? String(item.sourceLabel || item.providerLabel || "云端") : String(item.sourceLabel || "本地"),
+                `${minSeconds}秒起`
+              ];
+              if (disabled) badges.push("待配置Key");
+              const task = cloneBatch.tasks.get(item.id);
+              const status = task?.status || "";
+              const progress = Math.min(100, Math.max(0, Number(task?.progress || 0)));
+              return `
+                <label class="clone-model-card${checked ? " is-active" : ""}${disabled ? " is-disabled" : ""}">
+                  <input type="checkbox" data-clone-model-id="${escapeAttr(item.id)}" ${checked ? "checked" : ""} ${disabled || cloneBatch.running ? "disabled" : ""} />
+                  <div class="clone-model-card-main">
+                    <div class="clone-model-card-title">${escapeHtml(item.label)}</div>
+                    <div class="clone-model-card-sub">${escapeHtml(item.source === "cloud" ? `${item.sourceLabel || item.providerLabel || "云端"} 克隆` : "本地克隆链路")}</div>
+                    <div class="clone-model-card-badges">
+                      ${badges.map((badge) => `<span class="pill">${escapeHtml(badge)}</span>`).join("")}
+                    </div>
+                    ${task ? `<div class="clone-model-progress">
+                      <div class="clone-model-progress-track" role="progressbar" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"><span style="width:${progress}%"></span></div>
+                      <div class="clone-model-progress-meta"><span title="${escapeAttr(task.message)}">${escapeHtml(task.message)}</span><strong>${progress}%</strong></div>
+                      ${status === "running" || status === "pending" ? `<button class="btn btn-danger clone-model-cancel" type="button" data-cancel-model-id="${escapeAttr(item.id)}" ${task.cancelRequested ? "disabled" : ""}>${task.cancelRequested ? "取消中" : "取消此模型"}</button>` : ""}
+                    </div>` : ""}
+                  </div>
+                </label>
+              `;
+            })
+            .join("")
+          : `<div class="empty">当前运行模式下暂无可用克隆模型。</div>`;
+      }
+      const selectedModels = cloneBatchSelectedModelIds
+        .map((itemId) => catalog.find((item) => item.id === itemId))
+        .filter(Boolean);
       if (cloneModelHint) {
-        if (isAliyunCosyVoiceSelection(selected)) {
+        const maxMinSeconds = selectedModels.length
+          ? Math.max(...selectedModels.map((item) => getRecommendedCloneMinSeconds(item, 6)))
+          : 6;
+        if (!selectedModels.length) {
+          cloneModelHint.textContent = "请先勾选至少一个克隆模型。支持一次上传/录制后批量生成多个候选结果。";
+        } else if (selectedModels.length > 1) {
+          cloneModelHint.textContent = `已勾选 ${selectedModels.length} 个模型：云端并行，本地 TTS 排队运行（避免内存冲突）。最高时长门槛 ${maxMinSeconds} 秒；进度为步骤进度，不是云平台实时百分比。`;
+        } else if (isAliyunCosyVoiceSelection(selected)) {
           cloneModelHint.textContent = selected?.configured === false
             ? "当前已切换到阿里云 CosyVoice，但当前账号还没有可用 Key。"
             : `当前已切换到阿里云 CosyVoice，开始复刻时会自动上传参考音频后再创建云端音色。百炼文档建议样本音频 10~20 秒，当前最低按 ${getRecommendedCloneMinSeconds(selected)} 秒校验。`;
+        } else if (isMiniMaxCloneSelection(selected)) {
+          cloneModelHint.textContent = selected?.configured === false
+            ? "当前已切换到 MINMAX，但当前账号还没有可用 Key。"
+            : `当前已切换到 MINMAX 音频克隆，参考音频会直接上传到 MINMAX 文件接口后再创建云端音色。当前最低按 ${getRecommendedCloneMinSeconds(selected)} 秒校验。`;
         } else {
-          cloneModelHint.textContent = "当前使用本地 TTS 克隆链路。";
+          cloneModelHint.textContent = "当前使用本地 TTS 克隆链路。加载大型模型需要足够的 Windows 虚拟内存；本地任务会逐个运行。";
         }
       }
     };
+
+    const getSelectedCloneModels = () => {
+      const catalog = buildCloneModelCatalog(homeMediaBundleCatalog).filter((item) => {
+        if (homeRunMode === "cloud") return item.source === "cloud";
+        if (homeRunMode === "local") return item.source !== "cloud";
+        return true;
+      });
+      const ids = Array.isArray(cloneBatchSelectedModelIds) ? cloneBatchSelectedModelIds : [];
+      return ids
+        .map((itemId) => catalog.find((item) => item.id === itemId))
+        .filter((item) => !!item && !(item.source === "cloud" && item.configured === false));
+    };
+
+    const getCloneReferenceMinSeconds = () => {
+      const selectedModels = getSelectedCloneModels();
+      return selectedModels.length
+        ? Math.max(...selectedModels.map((item) => getRecommendedCloneMinSeconds(item, 6)))
+        : 6;
+    };
+
+    const renderCloneCandidateList = () => {
+      if (!cloneResultList || !cloneResultSummary) return;
+      cloneSave.disabled = cloneBatch.running || !cloneBatchCandidates.some((item) => cloneSelectedCandidateIds.has(item.id));
+      if (!cloneBatchCandidates.length) {
+        cloneResultSummary.textContent = "生成后可试听并勾选多个音色保存。";
+        cloneResultList.innerHTML = `<div class="empty">暂无候选结果</div>`;
+        return;
+      }
+      cloneResultSummary.textContent = `已生成 ${cloneBatchCandidates.length} 个候选，已勾选 ${cloneSelectedCandidateIds.size} 个；试听比较后可以多选保存。`;
+      cloneResultList.innerHTML = cloneBatchCandidates
+        .map((item, index) => {
+          const voice = item?.voice && typeof item.voice === "object" ? item.voice : {};
+          const isActive = cloneSelectedCandidateIds.has(item.id);
+          const isPreviewing = previewingVoiceItemId === item.id;
+          const metaLine = [
+            String(item?.providerLabel || item?.sourceLabel || "").trim(),
+            String(item?.modelLabel || "").trim()
+          ].filter(Boolean).join("｜");
+          return `
+            <div class="clone-result-card${isActive ? " is-active" : ""}">
+              <div class="clone-result-head">
+                <div class="clone-result-head-main">
+                  <div class="clone-result-title">${escapeHtml(String(voice?.name || `候选音色 ${index + 1}`))}</div>
+                  <div class="clone-result-sub mono">${escapeHtml(metaLine || String(voice?.id || ""))}</div>
+                </div>
+                <span class="pill">${escapeHtml(isActive ? "已勾选" : "候选")}</span>
+              </div>
+              <div class="clone-result-path mono">${escapeHtml(String(voice?.previewWavPath || "未生成试听文件"))}</div>
+              <div class="clone-result-actions">
+                <button class="btn" type="button" data-candidate-act="preview" data-candidate-id="${escapeAttr(item.id)}">${isPreviewing ? "停止" : "试听"}</button>
+                <button class="btn ${isActive ? "btn-primary" : ""}" type="button" data-candidate-act="select" data-candidate-id="${escapeAttr(item.id)}">${isActive ? "取消勾选" : "勾选保存"}</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    };
+
+    const cloneBatch = createCloneBatch({
+      onChange: () => {
+        for (const task of cloneBatch.tasks.values()) {
+          if (task.finished && task.status === "error" && !task.errorLogged) {
+            task.errorLogged = true;
+            pushCloneLog("error", `[${task.modelId}] ${task.message}`);
+            appendLogLine({ taskId: `voice:${task.taskId}`, level: "error", message: task.message });
+          }
+        }
+        if (cloneModal?.hidden === false) {
+          renderHomeCloneModelSelect();
+          renderCloneCandidateList();
+        }
+        cloneCreate.disabled = cloneBatch.running;
+        cloneCancelGen.disabled = !cloneBatch.running || [...cloneBatch.tasks.values()].every((task) => task.finished || task.cancelRequested);
+        cloneModelPickRecommended.disabled = cloneBatch.running;
+        cloneModelPickCloud.disabled = cloneBatch.running;
+        cloneModelClear.disabled = cloneBatch.running;
+        clonePickFile.disabled = cloneBatch.running;
+        cloneRecord.disabled = cloneBatch.running;
+        cloneName.disabled = cloneBatch.running;
+        cloneRefText.disabled = cloneBatch.running;
+      },
+      cancelTask: (taskId) => window.api?.voice?.cancel?.(taskId)
+    });
 
     const openVoiceModal = () => {
       voiceOverlay.hidden = false;
@@ -3134,8 +3364,10 @@ export const route = {
       recordedBlob = null;
       pickedPromptFilePath = "";
       recordChunks = [];
-      pendingCloneVoice = null;
-      currentCloneTaskId = "";
+      cloneBatchCandidates = [];
+      cloneSelectedCandidateIds = new Set();
+      cloneBatchSelectedModelIds = homeCloneModelId ? [homeCloneModelId] : [];
+      cloneBatch.tasks.clear();
       cloneName.value = "";
       cloneRefText.value = "";
       cloneAudioStatus.textContent = "未录制";
@@ -3146,6 +3378,7 @@ export const route = {
       cloneSave.disabled = true;
       if (cloneLogBox) cloneLogBox.textContent = "";
       renderHomeCloneModelSelect();
+      renderCloneCandidateList();
       updateClonePreviewBtnState();
     };
 
@@ -3155,11 +3388,16 @@ export const route = {
       cloneModal.hidden = false;
       await loadHomeMediaBundleCatalog();
       renderHomeCloneModelSelect();
+      renderCloneCandidateList();
       await refreshMicDevices();
       cloneName.focus();
     };
 
     const closeCloneModal = () => {
+      if (cloneValidationPending || cloneBatch.running) {
+        toast("克隆任务正在校验或生成，请先停止生成并等待任务结束。");
+        return;
+      }
       cloneOverlay.hidden = true;
       cloneModal.hidden = true;
       try {
@@ -3313,6 +3551,7 @@ export const route = {
       const url = toFileUrl(audioPath);
       if (!url) return;
       homeSelectedAudioPath = String(audioPath || "").trim();
+      homeEnhancements?.refreshFiles();
       try {
         audioEl.pause();
       } catch {}
@@ -3339,6 +3578,7 @@ export const route = {
     };
     const clearCurrentAudioSelection = () => {
       homeSelectedAudioPath = "";
+      homeEnhancements?.refreshFiles();
       if (audioHistory) audioHistory.value = "";
       if (!audioEl) {
         updateTalkingBtnState();
@@ -3382,6 +3622,15 @@ export const route = {
     };
 
     const HOME_ACTIVE_AVATAR_KEY = "ipfactory.home.activeAvatarId";
+    const HOME_ACTIVE_AVATAR_FILTER_KEY = "ipfactory.home.activeAvatarFilter";
+    const normalizeHomeAvatarCategory = (value) => (String(value || "").trim() === "voice_sync" ? "voice_sync" : "general");
+    const getHomeAvatarFilterLabel = (value) => {
+      const key = String(value || "").trim();
+      if (key === "voice_sync") return "人声同步";
+      if (key === "general") return "通用数字人";
+      return "全部";
+    };
+    let homeAvatarFilter = String(localStorage.getItem(HOME_ACTIVE_AVATAR_FILTER_KEY) || "").trim() || "all";
 
     const setHomeVideoSource = (videoPath, { asBase = false } = {}) => {
       const url = toFileUrl(videoPath);
@@ -3713,16 +3962,30 @@ export const route = {
     const renderHomeAvatars = (items) => {
       homeAvatarCache = Array.isArray(items) ? items : [];
       const activeId = String(localStorage.getItem(HOME_ACTIVE_AVATAR_KEY) || "");
-      const options = [`<option value="" ${!activeId ? "selected" : ""}>选择数字人形象</option>`].concat(
-        homeAvatarCache.map((x) => {
+      const filteredItems = homeAvatarCache.filter((x) => {
+        if (homeAvatarFilter === "all") return true;
+        return normalizeHomeAvatarCategory(x?.category) === homeAvatarFilter;
+      });
+      const hasActiveInFilter = filteredItems.some((x) => String(x?.id || "") === activeId);
+      const options = [`<option value="" ${!activeId || !hasActiveInFilter ? "selected" : ""}>选择数字人形象</option>`].concat(
+        filteredItems.map((x) => {
           const id = String(x?.id || "");
           const name = String(x?.name || "").trim() || "未命名";
+          const cat = normalizeHomeAvatarCategory(x?.category);
+          const catText = cat === "voice_sync" ? "人声同步" : "通用";
           const selected = id && id === activeId ? "selected" : "";
-          return `<option value="${id}" ${selected}>${name}</option>`;
+          return `<option value="${id}" ${selected}>[${catText}] ${name}</option>`;
         })
       );
       if (homeAvatarSelect) homeAvatarSelect.innerHTML = options.join("");
-      const pickedId = String(homeAvatarSelect?.value || activeId || "");
+      if (homeAvatarCategoryTip) {
+        homeAvatarCategoryTip.textContent =
+          homeAvatarFilter === "all" ? "当前显示全部数字人形象。" : `当前只显示“${getHomeAvatarFilterLabel(homeAvatarFilter)}”分类。`;
+      }
+      Array.from(homeAvatarCategoryBar?.querySelectorAll("[data-avatar-filter]") || []).forEach((btn) => {
+        btn.classList.toggle("is-active", String(btn.getAttribute("data-avatar-filter") || "") === homeAvatarFilter);
+      });
+      const pickedId = String(homeAvatarSelect?.value || (hasActiveInFilter ? activeId : "") || "");
       const picked = homeAvatarCache.find((x) => String(x?.id || "") === pickedId) || null;
       setHomeVideoSource(String(picked?.videoPath || ""), { asBase: true });
       updateTalkingBtnState();
@@ -3998,7 +4261,109 @@ export const route = {
     cloneCancel.addEventListener("click", closeCloneModal);
     cloneModelSelect?.addEventListener("change", () => {
       homeCloneModelId = String(cloneModelSelect?.value || "").trim();
+      cloneBatchSelectedModelIds = homeCloneModelId ? [homeCloneModelId] : [];
       renderHomeCloneModelSelect();
+    });
+    cloneModelMultiList?.addEventListener("change", (event) => {
+      if (cloneBatch.running) return;
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement)) return;
+      const modelId = String(target.getAttribute("data-clone-model-id") || "").trim();
+      if (!modelId) return;
+      const nextIds = Array.isArray(cloneBatchSelectedModelIds) ? [...cloneBatchSelectedModelIds] : [];
+      if (target.checked) {
+        if (!nextIds.includes(modelId)) nextIds.push(modelId);
+      } else {
+        const idx = nextIds.indexOf(modelId);
+        if (idx >= 0) nextIds.splice(idx, 1);
+      }
+      cloneBatchSelectedModelIds = nextIds;
+      homeCloneModelId = cloneBatchSelectedModelIds.length ? cloneBatchSelectedModelIds[0] : "";
+      renderHomeCloneModelSelect();
+    });
+    cloneModelMultiList?.addEventListener("click", (event) => {
+      const button = event.target?.closest?.("[data-cancel-model-id]");
+      if (!button) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const modelId = String(button.getAttribute("data-cancel-model-id") || "").trim();
+      if (modelId) cloneBatch.cancel(modelId);
+    });
+    cloneModelPickRecommended?.addEventListener("click", () => {
+      const catalog = buildCloneModelCatalog(homeMediaBundleCatalog).filter((item) => {
+        if (homeRunMode === "cloud") return item.source === "cloud";
+        if (homeRunMode === "local") return item.source !== "cloud";
+        return true;
+      });
+      const preferredIds = [
+        "cloud:tts:minmax:speech-2.8-hd",
+        "cloud:tts:aliyun-bailian:cosyvoice-v3.5-plus",
+        "local:auto:tts"
+      ].filter((itemId) => catalog.some((item) => item.id === itemId && !(item.source === "cloud" && item.configured === false)));
+      cloneBatchSelectedModelIds = preferredIds.length
+        ? preferredIds
+        : catalog
+          .filter((item) => !(item.source === "cloud" && item.configured === false))
+          .slice(0, Math.min(3, catalog.length))
+          .map((item) => item.id);
+      homeCloneModelId = String(cloneBatchSelectedModelIds[0] || "").trim();
+      renderHomeCloneModelSelect();
+    });
+    cloneModelPickCloud?.addEventListener("click", () => {
+      const ids = buildCloneModelCatalog(homeMediaBundleCatalog)
+        .filter((item) => {
+          if (homeRunMode === "local") return false;
+          return item.source === "cloud" && item.configured !== false;
+        })
+        .map((item) => item.id);
+      cloneBatchSelectedModelIds = ids;
+      homeCloneModelId = String(cloneBatchSelectedModelIds[0] || "").trim();
+      renderHomeCloneModelSelect();
+    });
+    cloneModelClear?.addEventListener("click", () => {
+      cloneBatchSelectedModelIds = [];
+      homeCloneModelId = "";
+      renderHomeCloneModelSelect();
+    });
+    cloneResultList?.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      const act = String(target.getAttribute("data-candidate-act") || "").trim();
+      const candidateId = String(target.getAttribute("data-candidate-id") || "").trim();
+      if (!act || !candidateId) return;
+      const candidate = cloneBatchCandidates.find((item) => item.id === candidateId) || null;
+      if (!candidate) return;
+      if (act === "select") {
+        if (cloneSelectedCandidateIds.has(candidateId)) cloneSelectedCandidateIds.delete(candidateId);
+        else cloneSelectedCandidateIds.add(candidateId);
+        renderCloneCandidateList();
+        return;
+      }
+      if (act === "preview") {
+        const previewPath = String(candidate?.voice?.previewWavPath || "").trim();
+        if (!previewPath) {
+          toast("当前候选音色还没有可试听文件。");
+          return;
+        }
+        if (previewingVoiceItemId === candidateId) {
+          stopPreviewAudio();
+          return;
+        }
+        stopPreviewAudio();
+        previewAudio = new Audio(toFileUrl(previewPath));
+        previewAudio.volume = 1.0;
+        previewingVoiceItemId = candidateId;
+        renderCloneCandidateList();
+        previewAudio.onended = () => stopPreviewAudio();
+        previewAudio.onerror = () => {
+          stopPreviewAudio();
+          toast("无法试听当前候选音色。");
+        };
+        previewAudio.play().catch(() => {
+          stopPreviewAudio();
+          toast("无法试听当前候选音色。");
+        });
+      }
     });
     homeRunModeSelect?.addEventListener("change", async () => {
       const nextMode = writeHomeRunModeValue(homeRunModeSelect.value);
@@ -4010,8 +4375,7 @@ export const route = {
       if (!res || res.canceled) return;
       const fp = String(res.filePaths?.[0] || "").trim();
       if (!fp) return;
-      const selectedCloneModel = resolveSelectedCloneModel(homeCloneModelId || cloneModelSelect?.value, homeMediaBundleCatalog);
-      const minSeconds = getRecommendedCloneMinSeconds(selectedCloneModel);
+      const minSeconds = getCloneReferenceMinSeconds();
       try {
         const check = await validateCloneReferenceDuration({
           filePath: fp,
@@ -4059,8 +4423,7 @@ export const route = {
         mediaRecorder.onstop = async () => {
           recordedBlob = new Blob(recordChunks, { type: mediaRecorder?.mimeType || "audio/webm" });
           recordChunks = [];
-          const selectedCloneModel = resolveSelectedCloneModel(homeCloneModelId || cloneModelSelect?.value, homeMediaBundleCatalog);
-          const minSeconds = getRecommendedCloneMinSeconds(selectedCloneModel);
+          const minSeconds = getCloneReferenceMinSeconds();
           try {
             const fallbackDuration = Math.max(0, (Date.now() - recordingStartAt) / 1000);
             const check = await validateCloneReferenceDuration({
@@ -4138,16 +4501,17 @@ export const route = {
     });
 
     cloneCreate.addEventListener("click", async () => {
+      if (cloneValidationPending || cloneBatch.running) return;
       const name = String(cloneName.value || "").trim();
       const refText = String(cloneRefText.value || "").trim();
-      const selectedCloneModel = resolveSelectedCloneModel(homeCloneModelId || cloneModelSelect?.value, homeMediaBundleCatalog);
+      const selectedCloneModels = getSelectedCloneModels();
       if (!name) {
         toast("请输入音色名称。");
         cloneName.focus();
         return;
       }
       if (!refText) {
-        toast("请输入参考文字。");
+        toast("请输入试听文本。");
         cloneRefText.focus();
         return;
       }
@@ -4155,120 +4519,155 @@ export const route = {
         toast("请录制或选择参考音频。");
         return;
       }
-      if (!selectedCloneModel) {
-        toast("当前暂无可用克隆模型。");
+      if (!selectedCloneModels.length) {
+        toast("请先勾选至少一个克隆模型。");
         return;
       }
+      const minSeconds = getCloneReferenceMinSeconds();
+      cloneValidationPending = true;
+      cloneCreate.disabled = true;
+      cloneCreate.textContent = "校验音频中...";
       try {
         const check = await validateCloneReferenceDuration({
           blob: recordedBlob,
           filePath: pickedPromptFilePath,
-          minSeconds: getRecommendedCloneMinSeconds(selectedCloneModel)
+          minSeconds
         });
         if (!check?.ok) {
-          toast(String(check?.message || `最少录制时间要达到${getRecommendedCloneMinSeconds(selectedCloneModel)}秒`));
+          toast(String(check?.message || `最少录制时间要达到${minSeconds}秒`));
           return;
         }
       } catch {
         toast("无法读取参考音频时长。");
         return;
+      } finally {
+        cloneValidationPending = false;
+        cloneCreate.textContent = "一键复刻";
+        cloneCreate.disabled = false;
       }
 
-      pendingCloneVoice = null;
+      cloneBatchCandidates = [];
+      cloneSelectedCandidateIds = new Set();
       cloneSave.disabled = true;
       cloneCreate.disabled = true;
-      cloneCreate.textContent = "生成中...";
+      cloneCreate.textContent = `并行生成 ${selectedCloneModels.length} 个模型...`;
       cloneCancelGen.disabled = false;
       clearCloneLog();
-      currentCloneTaskId = `${Date.now()}_${Math.random().toString(16).slice(2)}`;
-      pushCloneLog("info", `任务已创建：${currentCloneTaskId}`);
+      renderCloneCandidateList();
       try {
-        const isCloudClone = isAliyunCosyVoiceSelection(selectedCloneModel);
-        let cloudCloneSelection = selectedCloneModel;
-        let publicAudioUrl = "";
-        if (isCloudClone) {
-          cloudCloneSelection = await resolveSelectedCloneModel(cloneModelSelect?.value, homeMediaBundleCatalog);
-          const apiKey = await resolveCloudApiKeyByProvider("aliyun-bailian");
-          if (!apiKey) {
-            toast("当前账号还没有可用的阿里云百炼 Key。");
-            pushCloneLog("warn", "当前账号还没有可用的阿里云百炼 Key。");
-            cloneCreate.disabled = false;
-            cloneCreate.textContent = "一键复刻";
-            cloneCancelGen.disabled = true;
-            return;
-          }
-          publicAudioUrl = "";
-          const uploadRes = await uploadCloneReferenceAudio({
-            recordedBlob,
-            filePath: pickedPromptFilePath,
-            setStatus: (label, detail) => {
-              pushCloneLog("info", detail ? `${label}：${detail}` : label);
+        await cloneBatch.start(selectedCloneModels, async (selectedCloneModel, task, update) => {
+          const taskId = task.taskId;
+          const modelLabel = String(selectedCloneModel?.label || "未命名模型").trim();
+          pushCloneLog("info", `${modelLabel} 任务已创建：${taskId}`);
+            const isCloudClone = String(selectedCloneModel?.source || "").trim() === "cloud";
+            const cloneProviderId = String(selectedCloneModel?.providerId || selectedCloneModel?.modelChoice?.providerId || "").trim();
+            let cloudCloneSelection = selectedCloneModel;
+            let publicAudioUrl = "";
+            if (isCloudClone) {
+              update(15, "正在验证平台凭证");
+              const apiKey = await resolveCloudApiKeyByProvider(cloneProviderId);
+              if (!apiKey) throw new Error(`当前账号还没有可用的${cloneProviderId === "minmax" ? " MINMAX" : "阿里云百炼"} Key。`);
+              if (task.cancelRequested) return { canceled: true };
+              if (cloneProviderId === "aliyun-bailian") {
+                update(30, "正在准备参考音频");
+                // 先尝试经自建云函数上传（服务器正常时走原路径）；若服务器到期导致
+                // 域名解析失败（getaddrinfo ENOTFOUND）等，则不中断，留空 publicAudioUrl，
+                // 由主进程用本地文件走"百炼临时上传通道"兜底，见 main.js createCloneVoiceByDashscope。
+                try {
+                  const uploadRes = await uploadCloneReferenceAudio({
+                    recordedBlob,
+                    filePath: pickedPromptFilePath,
+                    setStatus: (label, detail) => {
+                      pushCloneLog("info", `${modelLabel}：${detail ? `${label}：${detail}` : label}`);
+                    }
+                  });
+                  if (uploadRes?.ok && uploadRes?.url) {
+                    publicAudioUrl = String(uploadRes.url || "").trim();
+                  } else {
+                    pushCloneLog("warn", `${modelLabel}：自建音频上传不可用（${String(uploadRes?.message || "未知原因")}），改用阿里云百炼临时通道。`);
+                  }
+                } catch (uploadError) {
+                  pushCloneLog("warn", `${modelLabel}：自建音频上传异常（${String(uploadError?.message || uploadError)}），改用阿里云百炼临时通道。`);
+                }
+                if (task.cancelRequested) return { canceled: true };
+              }
+              cloudCloneSelection = {
+                ...selectedCloneModel,
+                modelChoice: {
+                  ...(selectedCloneModel?.modelChoice || {}),
+                  apiKey,
+                  ...(cloneProviderId === "minmax"
+                    ? { voiceId: `clone_voice_${Date.now()}_${Math.random().toString(36).slice(2, 10)}` }
+                    : {})
+                }
+              };
             }
-          });
-          if (!uploadRes?.ok || !uploadRes?.url) {
-            toast(String(uploadRes?.message || "云端参考音频上传失败。"));
-            pushCloneLog("warn", String(uploadRes?.message || "云端参考音频上传失败"));
-            cloneCreate.disabled = false;
-            cloneCreate.textContent = "一键复刻";
-            cloneCancelGen.disabled = true;
-            return;
-          }
-          publicAudioUrl = String(uploadRes.url || "").trim();
-          cloudCloneSelection = {
-            ...selectedCloneModel,
-            modelChoice: {
-              ...(selectedCloneModel?.modelChoice || {}),
-              apiKey
+            if (task.cancelRequested) return { canceled: true };
+            update(45, isCloudClone ? "正在提交云端克隆并等待平台响应" : "正在启动本地模型生成");
+            pushCloneLog("info", `开始生成：${modelLabel}`);
+            let res = null;
+            if (pickedPromptFilePath) {
+              task.started = true;
+              res = await window.api?.voice?.cloneCreateFromFile?.({
+                name,
+                refText,
+                filePath: pickedPromptFilePath,
+                taskId,
+                publicAudioUrl,
+                modelChoice: (cloudCloneSelection || selectedCloneModel)?.modelChoice || null
+              });
+            } else if (recordedBlob) {
+              const ab = await recordedBlob.arrayBuffer();
+              if (task.cancelRequested) return { canceled: true };
+              task.started = true;
+              res = await window.api?.voice?.cloneCreateFromMic?.({
+                name,
+                refText,
+                audioBytes: new Uint8Array(ab),
+                mimeType: recordedBlob.type || "audio/webm",
+                taskId,
+                publicAudioUrl,
+                modelChoice: (cloudCloneSelection || selectedCloneModel)?.modelChoice || null
+              });
             }
-          };
-          pushCloneLog("info", `当前克隆模型：${String(cloudCloneSelection?.label || "").trim() || "阿里云 CosyVoice"}`);
-        } else {
-          pushCloneLog("info", `当前克隆模型：${String(selectedCloneModel?.label || "").trim() || "本地模型"}`);
-        }
-        let res = null;
-        if (pickedPromptFilePath) {
-          res = await window.api?.voice?.cloneCreateFromFile?.({
-            name,
-            refText,
-            filePath: pickedPromptFilePath,
-            taskId: currentCloneTaskId,
-            publicAudioUrl,
-            modelChoice: (cloudCloneSelection || selectedCloneModel)?.modelChoice || null
-          });
-        } else if (recordedBlob) {
-          const ab = await recordedBlob.arrayBuffer();
-          res = await window.api?.voice?.cloneCreateFromMic?.({
-            name,
-            refText,
-            audioBytes: new Uint8Array(ab),
-            mimeType: recordedBlob.type || "audio/webm",
-            taskId: currentCloneTaskId,
-            publicAudioUrl,
-            modelChoice: (cloudCloneSelection || selectedCloneModel)?.modelChoice || null
-          });
-        }
-
-        if (!res?.ok || !res?.voice) {
-          toast("复刻失败，请查看运行日志。");
-          appendLogLine({ taskId: currentTaskId, level: "warn", message: String(res?.message || "") });
-          pushCloneLog("warn", String(res?.message || "复刻失败"));
-          cloneCreate.disabled = false;
-          cloneCreate.textContent = "一键复刻";
-          cloneCancelGen.disabled = true;
-          return;
-        }
-
-        pendingCloneVoice = res.voice;
-        cloneAudioStatus.textContent = "已生成预览";
-        cloneAudioStatus.title = String(res.voice.previewWavPath || "");
-        cloneSave.disabled = false;
+            if (task.cancelRequested || res?.canceled) return { canceled: true };
+            if (!res?.ok || !res?.voice) throw new Error(String(res?.message || "复刻失败"));
+            update(90, "正在整理试听结果");
+            const voice = {
+              ...res.voice,
+              name: selectedCloneModels.length > 1 ? `${name}｜${modelLabel}` : name
+            };
+            const candidateId = `${taskId}:${selectedCloneModel.id}`;
+            cloneBatchCandidates = [
+              ...cloneBatchCandidates,
+              {
+                id: candidateId,
+                modelId: String(selectedCloneModel?.id || "").trim(),
+                modelLabel: String(selectedCloneModel?.label || "").trim(),
+                sourceLabel: String(selectedCloneModel?.sourceLabel || "").trim(),
+                providerLabel: String(selectedCloneModel?.providerLabel || selectedCloneModel?.sourceLabel || "").trim(),
+                voice
+              }
+            ];
+            cloneSelectedCandidateIds.add(candidateId);
+            cloneAudioStatus.textContent = `已生成 ${cloneBatchCandidates.length}/${selectedCloneModels.length} 个候选`;
+            cloneAudioStatus.title = String(voice.previewWavPath || "");
+            renderCloneCandidateList();
+            return { ok: true };
+        });
         cloneCreate.disabled = false;
         cloneCreate.textContent = "一键复刻";
         cloneCancelGen.disabled = true;
-        toast("复刻完成，请点击保存。");
+        renderCloneCandidateList();
+        if (cloneBatchCandidates.length) {
+          toast(`已生成 ${cloneBatchCandidates.length} 个候选，可试听并多选保存。`);
+        } else if ([...cloneBatch.tasks.values()].every((task) => task.status === "canceled")) {
+          toast("已停止生成。");
+        } else {
+          toast("所有模型均生成失败，请查看模型卡片和运行日志。");
+        }
       } catch (e) {
-        toast("复刻失败，请查看运行日志。");
-        appendLogLine({ taskId: currentTaskId, level: "error", message: String(e?.message || e) });
+        toast(String(e?.message || e));
         pushCloneLog("error", String(e?.message || e));
         cloneCreate.disabled = false;
         cloneCreate.textContent = "一键复刻";
@@ -4277,29 +4676,38 @@ export const route = {
     });
 
     cloneCancelGen.addEventListener("click", async () => {
-      if (!currentCloneTaskId) return;
+      if (!cloneBatch.running) return;
       cloneCancelGen.disabled = true;
-      pushCloneLog("warn", "正在请求停止生成...");
-      try {
-        const res = await window.api?.voice?.cancel?.(currentCloneTaskId);
-        if (!res?.ok) pushCloneLog("warn", String(res?.message || "停止失败"));
-      } catch (e) {
-        pushCloneLog("error", String(e?.message || e));
-      } finally {
-        cloneCreate.disabled = false;
-        cloneCreate.textContent = "一键复刻";
-      }
+      pushCloneLog("warn", "正在请求停止全部模型任务...");
+      await cloneBatch.cancelAll();
     });
 
     cloneSave.addEventListener("click", async () => {
-      if (!pendingCloneVoice?.id) return;
-      await upsertCloneVoiceToStorage(pendingCloneVoice);
-      setActiveVoiceId(pendingCloneVoice.id);
-      renderVoicePicked();
-      closeCloneModal();
-      voiceTab = "clone";
-      renderVoiceModal();
-      toast("已保存克隆音色。");
+      if (cloneBatch.running) return;
+      const selected = cloneBatchCandidates
+        .filter((item) => cloneSelectedCandidateIds.has(item.id))
+        .map((item) => item.voice)
+        .filter((item) => item?.id);
+      if (!selected.length) return;
+      cloneSave.disabled = true;
+      try {
+        const previous = await syncCloneVoicesFromJsonToLocal();
+        await saveCloneVoicesToJsonAndLocal([
+          ...selected,
+          ...previous.filter((item) => !selected.some((voice) => voice.id === item.id))
+        ]);
+        const compatible = selected.find((voice) => getVoiceCompatibilityState(voice.id, voice).ok);
+        if (compatible) setActiveVoiceId(compatible.id);
+        else ensureActiveVoiceMatchesCurrentTts({ showToast: false });
+        renderVoicePicked();
+        closeCloneModal();
+        voiceTab = "clone";
+        renderVoiceModal();
+        toast(`已保存 ${selected.length} 个克隆音色${compatible ? "，已选中与当前 TTS 兼容的音色" : "；当前 TTS 与新音色不匹配，保留原音色"}。`);
+      } catch (error) {
+        toast(String(error?.message || error || "保存克隆音色失败"));
+        renderCloneCandidateList();
+      }
     });
 
     const startGenerateAudio = async () => {
@@ -4494,6 +4902,15 @@ export const route = {
       setHomeVideoSource(String(item?.videoPath || ""), { asBase: true });
       updateTalkingBtnState();
     });
+    homeAvatarCategoryBar?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-avatar-filter]");
+      if (!btn) return;
+      const nextFilter = String(btn.getAttribute("data-avatar-filter") || "all").trim() || "all";
+      if (homeAvatarFilter === nextFilter) return;
+      homeAvatarFilter = nextFilter;
+      localStorage.setItem(HOME_ACTIVE_AVATAR_FILTER_KEY, homeAvatarFilter);
+      renderHomeAvatars(homeAvatarCache || []);
+    });
     refreshHomeAvatars();
 
     const AGENT_CFG_KEY = "ipfactory.agent.config";
@@ -4665,6 +5082,7 @@ export const route = {
         } catch {}
         homeVideoTaskId = "";
         homeTalkingVideoPath = "";
+      homeEnhancements?.refreshFiles();
         setHomeVideoGeneratingUI(false, "");
         setHomeVideoSource(homeSelectedAvatarVideoPath, { asBase: true });
         homeVideoStopping = false;
@@ -4699,6 +5117,11 @@ export const route = {
       const baseVideo = videoPath;
       try {
         const modelChoice = await hydrateHomeMediaChoice("VideoSync");
+        appendLogLine({
+          taskId: `video:${currentHomeVideoTaskId}`,
+          level: "info",
+          message: `开始生成口播视频：${String(modelChoice?.label || "系统默认模型")}｜原视频 ${baseVideo}｜音频 ${audioPath}`
+        });
         const res = await window.api.video.generateTalkingVideo({
           taskId: currentHomeVideoTaskId,
           videoPath,
@@ -4715,20 +5138,36 @@ export const route = {
           return;
         }
         if (!res?.ok || !res?.videoPath) {
-          toast("生成失败，请查看运行日志。");
+          appendLogLine({
+            taskId: `video:${currentHomeVideoTaskId}`,
+            level: "warn",
+            message: String(res?.message || "口播视频生成失败")
+          });
+          toast(getHomeTaskToastMessage(res?.message));
           setHomeVideoGeneratingUI(false, "");
           setHomeVideoSource(baseVideo, { asBase: true });
           updateTalkingBtnState();
           return;
         }
         homeTalkingVideoPath = String(res.videoPath || "");
+      homeEnhancements?.refreshFiles();
+        appendLogLine({
+          taskId: `video:${currentHomeVideoTaskId}`,
+          level: "info",
+          message: `口播视频已生成，首页预览已切换到：${homeTalkingVideoPath}`
+        });
         setHomeVideoGeneratingUI(false, "");
         setHomeVideoSource(homeTalkingVideoPath);
         updateTalkingBtnState();
         toast("口播视频已生成。");
       } catch (e) {
         const msg = String(e?.message || e);
-        if (!/canceled/i.test(msg)) toast("生成失败，请查看运行日志。");
+        appendLogLine({
+          taskId: `video:${currentHomeVideoTaskId}`,
+          level: /canceled/i.test(msg) ? "warn" : "error",
+          message: msg
+        });
+        if (!/canceled/i.test(msg)) toast(getHomeTaskToastMessage(msg));
         setHomeVideoGeneratingUI(false, "");
         setHomeVideoSource(baseVideo, { asBase: true });
         updateTalkingBtnState();
@@ -4791,13 +5230,15 @@ export const route = {
       if (!taskId) return;
       const level = data?.level || "info";
       const message = data?.message || "";
-      if (currentCloneTaskId && taskId === currentCloneTaskId) pushCloneLog(level, message);
+      const cloneTask = [...cloneBatch.tasks.values()].find((item) => item.taskId === taskId);
+      if (cloneTask) {
+        pushCloneLog(level, `[${cloneTask.modelId}] ${message}`);
+        if (/上传成功|已返回音频地址|下载结果|下载试听|启动本地 TTS|启动本地模型|生成完成/.test(message)) {
+          cloneBatch.update(cloneTask.modelId, /生成完成/.test(message) ? 90 : /下载/.test(message) ? 80 : 60, message);
+        }
+      }
       if (currentAudioTaskId && taskId === currentAudioTaskId) pushAudioLog(level, message);
-      if (
-        (currentCloneTaskId && taskId === currentCloneTaskId) ||
-        (currentAudioTaskId && taskId === currentAudioTaskId) ||
-        (!currentCloneTaskId && !currentAudioTaskId)
-      ) {
+      if (cloneTask || (currentAudioTaskId && taskId === currentAudioTaskId)) {
         appendLogLine({ taskId: `voice:${taskId}`, level, message });
       }
     });
@@ -4852,7 +5293,7 @@ export const route = {
       updateRewriteBtnState();
       try {
         const cfg = readAgentCfg();
-        const active = ensureHomeCloudLlmReady(HOME_LLM_KEYS.copyEdit, "请先在“模型-云端大模型”中配置文案处理模型。");
+        const active = await ensureHomeCloudLlmReady(HOME_LLM_KEYS.copyEdit, "请先在“模型-云端大模型”中配置文案处理模型。");
         if (!active) return;
         const systemPrompt = String(cfg?.prompts?.system || "").trim() || String(active?.systemPrompt || "").trim();
 
@@ -5224,6 +5665,7 @@ ${"${R.value}"}
       if (showToast) toast("已请求停止改写。");
       return true;
     };
+    if(btnRewriteCopy)mountEnglishTranslation({anchor:btnRewriteCopy,editor:copyEditContent,toast,isBusy:()=>rewriting,ensureModel:()=>ensureHomeCloudLlmReady(HOME_LLM_KEYS.copyEdit,'请先在模型菜单配置文案处理模型及平台凭证'),request:payload=>window.api?.llm?.rewrite?.(payload)});
     btnRewriteCopy?.addEventListener("click", () => {
       if (rewriting) {
         requestStopRewrite().catch(() => {});
@@ -5240,7 +5682,7 @@ ${"${R.value}"}
         return;
       }
       const cfg = readAgentCfg();
-      const active = ensureHomeCloudLlmReady(HOME_LLM_KEYS.copyEdit, "请先在“模型-云端大模型”中配置文案处理模型。");
+      const active = await ensureHomeCloudLlmReady(HOME_LLM_KEYS.copyEdit, "请先在“模型-云端大模型”中配置文案处理模型。");
       if (!active) return;
       openLegal();
       try {
@@ -5298,6 +5740,7 @@ ${"${R.value}"}
     const setHomeEditPreview = (videoPath) => {
       const p = String(videoPath || "").trim();
       homeEditedVideoPath = p;
+      homeEnhancements?.refreshFiles();
       writeHomeEditState({ outputVideo: p });
       const url = toFileUrl(p);
       if (!homeEditPreviewVideo || !homeEditPreviewEmpty) return;
@@ -5331,10 +5774,6 @@ ${"${R.value}"}
 
     btnStartEdit?.addEventListener("click", async () => {
       const autoCut = homeEditAutoCut?.checked === true;
-      if (!autoCut) {
-        window.location.hash = "#/video";
-        return;
-      }
       if (homeEditGenerating) {
         const taskId = String(homeEditTaskId || "").trim();
         if (!taskId || homeEditStopping) return;
@@ -5356,6 +5795,17 @@ ${"${R.value}"}
         return;
       }
 
+      const editOptions = homeEnhancements.editOptions();
+      const greenScreen = homeEditGreenToggle?.checked === true;
+      if (greenScreen && !editOptions.backgroundPath) {
+        toast("请先选择绿幕替换背景。");
+        return;
+      }
+      if (!autoCut && !greenScreen) {
+        setHomeEditPreview(inputVideo);
+        toast("已使用原视频，可继续配置字幕和音乐。");
+        return;
+      }
       homeEditTaskId = `edit_${Date.now()}_${Math.random().toString(16).slice(2)}`;
       homeEditGenerating = true;
       homeEditStopping = false;
@@ -5364,9 +5814,10 @@ ${"${R.value}"}
         const res = await window.api.videoEdit.processSilenceDetection({
           taskId: homeEditTaskId,
           inputVideo,
-          silenceDuration: 1,
-          silenceThreshold: -40,
-          minPauseDuration: 0.15
+          autoCut,
+          greenScreen,
+          ...editOptions,
+          minPauseDuration: 0.12
         });
         if (res?.canceled) {
           appendLogLine({ taskId: homeEditTaskId, level: "warn", message: "已停止当前剪辑任务。" });
@@ -5410,7 +5861,7 @@ ${"${R.value}"}
       }
 
       const cfg = readAgentCfg();
-      const active = ensureHomeCloudLlmReady(HOME_LLM_KEYS.meta, "请先在“模型-云端大模型”中配置标题处理模型。");
+      const active = await ensureHomeCloudLlmReady(HOME_LLM_KEYS.meta, "请先在“模型-云端大模型”中配置标题处理模型。");
       if (!active) return;
 
       const prompt = String(cfg?.prompts?.meta || "").trim() || DEFAULT_META_PROMPT;
@@ -5515,6 +5966,8 @@ ${"${R.value}"}
       }
     };
 
+    await ensureLocalWangganTemplates();
+    await prepareTemplateGalleryArtwork();
     const SUBTITLE_TPL_KEY = "ipfactory.subtitle.templates.v1";
     const templateMatchesId = (tpl, wantedId) => {
       const wanted = String(wantedId || "").trim();
@@ -5551,6 +6004,11 @@ ${"${R.value}"}
     let homeSubtitleTplList = [];
     let homeCoverTplList = [];
     const loadHomeTemplateList = async (type, { syncCloud = false } = {}) => {
+      // 先升级名称，再读取列表；仅本地存储参与，不改云端模板。
+      try {
+        const key = `ipfactory.${type}.templates.v1`;
+        beautifyTemplateStore(type, JSON.parse(localStorage.getItem(key) || "{}"));
+      } catch {}
       const localList = type === "subtitle" ? readSubtitleTplStore() : readCoverTplStore();
       let cloudList = getTemplateCloudCache(type)?.templates || [];
       if (syncCloud) {
@@ -5584,31 +6042,14 @@ ${"${R.value}"}
       const mask = tpl?.mask && typeof tpl.mask === "object" ? tpl.mask : {};
       return [sub.enable === true ? "带副标题" : "纯主标题", mask.enable === true ? "蒙版" : "无蒙版"];
     };
-    const buildTemplatePreview = (type, tpl) => {
-      try {
-        if (type === "subtitle") {
-          return createSubtitleTemplatePreviewDataUrl(tpl, {
-            titleText: getMetaTitleText() || "参考同行-红白封面",
-            bodyText: String(copyEditContent?.value || "").trim() || "保持浮夸与震撼，认知为王",
-            keywordPreview: true
-          });
-        }
-        const coverTexts = deriveCoverTexts(tpl);
-        return createCoverTemplatePreviewDataUrl(tpl, {
-          mainText: coverTexts.titleText || "素材封面模板",
-          subText: coverTexts.subTitleText || "副标题示例"
-        });
-      } catch {
-        return "";
-      }
-    };
+    const buildTemplatePreview = (type, tpl) => createTemplateGalleryPreview(type, tpl);
     const renderTemplatePickerSummary = (type) => {
       if (type === "subtitle") {
         const tpl = getSubtitleTplById(homeSubTemplate?.value || "system");
         const meta = getTemplateSourceMeta(tpl);
         if (homeSubTemplateName) homeSubTemplateName.textContent = String(tpl?.name || tpl?.id || "系统模板（默认）");
         if (homeSubTemplateSource) homeSubTemplateSource.textContent = meta.label;
-        if (homeSubTemplateDesc) homeSubTemplateDesc.textContent = `${meta.desc}｜${buildTemplateFeatures("subtitle", tpl).join("｜")}`;
+        if (homeSubTemplateDesc) homeSubTemplateDesc.textContent = `${meta.desc}｜${buildTemplateFeatures("subtitle", tpl).join("｜")}${tpl.localOnly ? "｜本地基础参考，非逐帧复刻；自动使用本地ASR" : ""}`;
         return;
       }
       const tpl = getCoverTplById(homeCoverTemplateId);
@@ -5883,7 +6324,7 @@ ${"${R.value}"}
           </div>
           <div class="tpl-gallery-card-copy">
             <div class="tpl-gallery-card-title">${escapeHtml(String(tpl?.name || id || "模板"))}</div>
-            <div class="tpl-gallery-card-desc">${escapeHtml(String(tpl?.cloudTemplateId || tpl?.templateId || tpl?.id || ""))}</div>
+            <div class="tpl-gallery-card-desc" title="${escapeHtml(String(tpl?.id || ""))}">${type === "subtitle" ? "人像口播 · 字幕样式" : "人像封面 · 标题排版"}</div>
             <div class="tpl-gallery-card-features">${features}</div>
           </div>
         </button>
@@ -6605,9 +7046,8 @@ ${"${R.value}"}
     await syncCloneVoicesFromJsonToLocal();
     await applyHomeRunMode({ showToast: false });
     await loadPublishAccounts();
-    window.addEventListener("ipfactory:modelsChanged", () => {
-      renderHomeMediaSelectors().catch(() => {});
-      renderHomeCloneModelSelect();
+    window.addEventListener("ipfactory:modelsChanged", async () => {
+      await applyHomeRunMode({ showToast: false });
     });
     window.addEventListener("ipfactory:accountsChanged", () => {
       loadPublishAccounts().catch(() => {});
@@ -6747,7 +7187,7 @@ ${"${R.value}"}
       const subtitleTemplateId = String(homeSubTemplate?.value || "system").trim() || "system";
       const pickedSubtitleTpl = getSubtitleTplById(subtitleTemplateId);
       const subtitleTemplate = subtitleTemplateId === "system" ? null : pickedSubtitleTpl || null;
-      const asrModelChoice = await hydrateHomeMediaChoice("ASR", homeSubBgmAsrModel);
+      const asrModelChoice = pickedSubtitleTpl?.localOnly ? null : await hydrateHomeMediaChoice("ASR", homeSubBgmAsrModel);
       const agentCfg = readAgentCfg();
       const res = await openShouyeHuazhonghuaFenjingModal({
         toast,
@@ -6957,7 +7397,7 @@ ${"${R.value}"}
       homeSubBgmStopping = false;
       updateHomeSubBgmBtnState();
       try {
-        const asrModelChoice = await hydrateHomeMediaChoice("ASR", homeSubBgmAsrModel);
+        const asrModelChoice = pickedSubtitleTpl?.localOnly ? null : await hydrateHomeMediaChoice("ASR", homeSubBgmAsrModel);
         const pipEnable = homeSubPipEnable?.checked === true;
         let storyboard = null;
         let segmentsOverride = null;
@@ -7331,8 +7771,10 @@ ${"${R.value}"}
       const activeCloudId = getActiveCloudLlmId();
       const preferId = String(cfg?.llmId || "").trim();
       const activeId = preferId || activeCloudId;
-      const active = cloudLlms.find((x) => x?.id === activeId) || cloudLlms.find((x) => x?.id === activeCloudId) || cloudLlms[0] || null;
-      if (!active?.apiKey || !active?.endpoint || !active?.model) {
+      const active = await hydrateCloudLlmApiKey(
+        cloudLlms.find((x) => x?.id === activeId) || cloudLlms.find((x) => x?.id === activeCloudId) || cloudLlms[0] || null
+      );
+      if (!isCloudLlmRuntimeReady(active)) {
         toast("请先在“模型-云端大模型”中配置并选择一个云模型。");
         return;
       }
@@ -7449,9 +7891,11 @@ ${"${R.value}"}
         const activeCloudId = getActiveCloudLlmId();
         const preferId = String(cfg?.llmId || "").trim();
         const activeId = preferId || activeCloudId;
-        const active = cloudLlms.find((x) => x?.id === activeId) || cloudLlms.find((x) => x?.id === activeCloudId) || cloudLlms[0] || null;
+        const active = await hydrateCloudLlmApiKey(
+          cloudLlms.find((x) => x?.id === activeId) || cloudLlms.find((x) => x?.id === activeCloudId) || cloudLlms[0] || null
+        );
         let aiTitles = [];
-        if (active?.apiKey && active?.endpoint && active?.model) {
+        if (isCloudLlmRuntimeReady(active)) {
           const prompt = String(cfg?.prompts?.ipbrainTitle || "").trim() || DEFAULT_IPBRAIN_TITLE_PROMPT;
           const systemPrompt = String(cfg?.prompts?.system || "").trim() || String(active?.systemPrompt || "").trim();
           const content = sourceTitles.slice(0, 5).join("\n");
@@ -7638,6 +8082,16 @@ ${"${R.value}"}
     ensureValidActiveVoice();
     renderVoicePicked();
 
+    homeEnhancements = mountHomeEnhancements({
+      root, toast,
+      getAudio: () => homeSelectedAudioPath,
+      getTalking: () => homeTalkingVideoPath,
+      getEdited: () => homeEditedVideoPath,
+      setOutput: setSubBgmPreviewSource,
+      persistOutput: persistSubBgm,
+      getLocalBusy: () => !!homeSubBgmTaskId,
+      log: (message) => appendLogLine({ taskId: "kaipai", level: "info", message })
+    });
     return root;
   }
 };

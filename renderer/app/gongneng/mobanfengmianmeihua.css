@@ -1,0 +1,9 @@
+/* 人像模板图库：竖版封面展示清晰文字，来源信息放在卡片正文，避免遮挡标题。 */
+.tpl-gallery-cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.tpl-gallery-card .cover-tpl-thumb { aspect-ratio: 2 / 3; max-height: none; padding: 0; border: 0; border-radius: 10px; background: #d0d3d2; }
+.tpl-gallery-card .cover-tpl-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.tpl-gallery-card .tpl-gallery-source-badge { display: none; }
+.tpl-gallery-card-title { font-weight: 700; font-size: 14px; line-height: 1.6; }
+.tpl-gallery-card-desc { font-size: 11px; color: #85828f; }
+.tpl-gallery-card:focus-visible { outline: 3px solid #8d78ef; outline-offset: 3px; }
+.stpl-item-thumb, .ctpl-item-thumb { aspect-ratio: 2 / 3; }

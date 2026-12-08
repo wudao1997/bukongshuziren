@@ -3,6 +3,14 @@ import { routes, navItems, menuKeyByPath } from "./routes.js";
 import { icons } from "./icons.js";
 import { getTheme, setTheme, getOutputDir, setOutputDir, setPublicCloudLlm } from "./store.js";
 import { fetchIdentityAccess } from "./gongneng/shenfenquanxian.js";
+// 免密直登：服务器到期/离线时绕过登录界面直接进入主界面（详见 gongneng/mianmidenglu.js）。
+import {
+  isOfflineDirectLogin,
+  ensureOfflineAuthUser,
+  shouldSkipCloudTokenVerify,
+  shouldForceLoginOnBoot,
+  getDirectLoginHomePath
+} from "./gongneng/mianmidenglu.js";
 import { confirmDialog, topToast } from "./ui.js";
 
 const CLOUD_LOGIN_URL_KEY = "ipfactory.cloud.loginUrl";
@@ -835,6 +843,7 @@ async function syncPublicCloudLlmFromCloud({ silent = true } = {}) {
     const providerId = String(item.providerId || "").trim();
     const providerDefaults = {
       "aliyun-bailian": { label: "阿里云百炼", endpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions" },
+      minmax: { label: "MINMAX", endpoint: "https://api.minimaxi.com/v1/t2a_v2" },
       "zhipu-bigmodel": { label: "智谱开放平台", endpoint: "https://open.bigmodel.cn/api/paas/v4/chat/completions" },
       "deepseek-open-platform": { label: "DeepSeek 深度求索", endpoint: "https://api.deepseek.com/chat/completions" },
       "moonshot-kimi": { label: "Moonshot 月之暗面（Kimi）", endpoint: "https://api.moonshot.ai/v1/chat/completions" },
@@ -951,6 +960,8 @@ function clearAuthAndBackToLogin(reason) {
 let _lastSessionTokenVerifyAt = 0;
 
 async function verifySessionTokenTick(auth) {
+  // 免密直登：跳过云端会话凭证校验（服务器到期时该校验必然失败）。
+  if (shouldSkipCloudTokenVerify()) return true;
   const a = auth && typeof auth === "object" ? auth : readAuth();
   if (!a) return true;
   if (!a.sessionToken || !a.account || !a.deviceId) return true;
@@ -973,6 +984,11 @@ async function verifySessionTokenTick(auth) {
 }
 
 function checkAuthExpiryTick() {
+  // 免密直登：跳过到期/云端 token 定时校验，避免每 2 秒把用户踢回登录页。
+  if (isOfflineDirectLogin()) {
+    ensureOfflineAuthUser();
+    return;
+  }
   const auth = readAuth();
   if (!auth) return;
   const licenseEndAt = auth.trialEndAt || null;
@@ -1272,11 +1288,18 @@ Promise.resolve()
     startMenuDetectionTimer();
   })
   .finally(async () => {
+    // 免密直登：先注入本地离线超级管理员身份，保证菜单全开、各处 readAuth() 有值。
+    if (isOfflineDirectLogin()) {
+      ensureOfflineAuthUser();
+      await syncRuntimeAuthUser().catch(() => {});
+    }
     let forceLoginOnBoot = false;
-    try {
-      const runtimeInfo = await window.api?.app?.getRuntimeInfo?.().catch(() => null);
-      forceLoginOnBoot = runtimeInfo?.ok === true && runtimeInfo?.isPackaged !== true;
-    } catch {}
+    if (!isOfflineDirectLogin()) {
+      try {
+        const runtimeInfo = await window.api?.app?.getRuntimeInfo?.().catch(() => null);
+        forceLoginOnBoot = runtimeInfo?.ok === true && runtimeInfo?.isPackaged !== true;
+      } catch {}
+    }
     await leaveBootScreen();
     createAppShell({ entering: true });
     ensureAppUpdateStateSubscription();
@@ -1284,10 +1307,15 @@ Promise.resolve()
     renderSidebarMenus();
     renderBadge();
     renderLicenseBadge();
-    if (forceLoginOnBoot && window.location.hash !== "#/login") {
+    if (isOfflineDirectLogin()) {
+      // 免密直登：无论启动哈希是什么，都直接进入首页，绝不落到登录页。
+      const homePath = getDirectLoginHomePath();
+      if (window.location.hash !== `#${homePath}`) window.location.hash = `#${homePath}`;
+    } else if (shouldForceLoginOnBoot() && forceLoginOnBoot && window.location.hash !== "#/login") {
       window.location.hash = "#/login";
     }
     router.start();
+    import('./gongneng/shiyongzhinan.js').then(module=>module.showFirstRunGuide()).catch(()=>{});
     setTimeout(() => {
       runStartupBackgroundSync().catch(() => {});
       checkAppUpdateOnLaunch().catch(() => {});

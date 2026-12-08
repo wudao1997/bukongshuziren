@@ -5,8 +5,7 @@ const http = require("http");
 const https = require("https");
 
 const PROJECT_ROOT = path.resolve(__dirname, "..");
-// 开源版本不绑定私有后端。可通过环境变量或 yuming.json 配置自己的服务地址。
-const DEFAULT_CLOUD_DOMAIN = String(process.env.BUKONG_CLOUD_DOMAIN || "").trim().replace(/\/+$/, "");
+const DEFAULT_CLOUD_DOMAIN = "https://env-00jy72trhyco.api-hz.cloudbasefunction.cn";
 const YUMING_JSON_PATH = path.join(PROJECT_ROOT, "yuming.json");
 const BUILD_RECORD_FILE_NAME = "dabaojilu.json";
 const BUILD_RECORD_CLOUD_OBJECT_NAME = "qd-dabaojilu";

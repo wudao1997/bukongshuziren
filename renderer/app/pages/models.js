@@ -1,4 +1,13 @@
+import {consoles,allowedModules,chooseModules} from '../gongneng/pingtaizhanghaorukou.js';
 import { elFromHTML, pageHeader, topToast, confirmDialog } from "../ui.js";
+// 平台自定义模型列表：支持在每个平台手动录入模型（详见 gongneng/zidingyimoxingliebiao.js）。
+import {
+  getCustomModels,
+  addCustomModel,
+  removeCustomModel,
+  mergeModelsWithCustom,
+  isCustomModel
+} from "../gongneng/zidingyimoxingliebiao.js";
 import {
   getModels,
   setModels,
@@ -137,56 +146,131 @@ const PROVIDER_BASES = [
     id: "aliyun-bailian",
     label: "阿里云百炼",
     endpoint: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
-    theme: "is-provider-aliyun"
+    theme: "is-provider-aliyun",
+    models: []
+  },
+  {
+    id: "minmax",
+    label: "MINMAX",
+    endpoint: "https://api.minimaxi.com/v1/t2a_v2",
+    theme: "is-provider-minmax",
+    models: [
+      {
+        id: "speech-2.8-hd",
+        label: "Speech 2.8 HD(推荐)",
+        abilities: ["语音合成", "声音克隆", "TTS", "高清音质"],
+        moduleKeys: ["tts", "voiceclone", "audio", "speech"],
+        summary: "新一代语音 HD 模型，适合做首页默认的 MINMAX 克隆与合成。",
+        badge: "推荐"
+      },
+      {
+        id: "speech-2.8-turbo",
+        label: "Speech 2.8 Turbo",
+        abilities: ["语音合成", "声音克隆", "TTS", "极速响应"],
+        moduleKeys: ["tts", "voiceclone", "audio", "speech"],
+        summary: "更偏速度优先，适合实时预览和高频测试。"
+      },
+      {
+        id: "speech-2.6-hd",
+        label: "Speech 2.6 HD",
+        abilities: ["语音合成", "声音克隆", "TTS"],
+        moduleKeys: ["tts", "voiceclone", "audio", "speech"],
+        summary: "音质和韵律稳定，适合作为兼容备选模型。"
+      },
+      {
+        id: "speech-2.6-turbo",
+        label: "Speech 2.6 Turbo",
+        abilities: ["语音合成", "声音克隆", "TTS"],
+        moduleKeys: ["tts", "voiceclone", "audio", "speech"],
+        summary: "偏低时延，适合快速生成。"
+      },
+      {
+        id: "speech-02-hd",
+        label: "Speech 02 HD",
+        abilities: ["语音合成", "声音克隆", "TTS"],
+        moduleKeys: ["tts", "voiceclone", "audio", "speech"],
+        summary: "复刻相似度和稳定性表现突出。"
+      },
+      {
+        id: "speech-02-turbo",
+        label: "Speech 02 Turbo",
+        abilities: ["语音合成", "声音克隆", "TTS"],
+        moduleKeys: ["tts", "voiceclone", "audio", "speech"],
+        summary: "性能均衡，适合通用场景。"
+      },
+      {
+        id: "speech-01-hd",
+        label: "Speech 01 HD",
+        abilities: ["语音合成", "声音克隆", "TTS"],
+        moduleKeys: ["tts", "voiceclone", "audio", "speech"],
+        summary: "旧版兼容模型，可用于回归测试。"
+      },
+      {
+        id: "speech-01-turbo",
+        label: "Speech 01 Turbo",
+        abilities: ["语音合成", "声音克隆", "TTS"],
+        moduleKeys: ["tts", "voiceclone", "audio", "speech"],
+        summary: "旧版 Turbo 兼容模型。"
+      }
+    ]
   },
   {
     id: "zhipu-bigmodel",
     label: "智谱开放平台",
     endpoint: "https://open.bigmodel.cn/api/paas/v4/chat/completions",
-    theme: "is-provider-zhipu"
+    theme: "is-provider-zhipu",
+    models: []
   },
   {
     id: "deepseek-open-platform",
     label: "DeepSeek 深度求索",
     endpoint: "https://api.deepseek.com/chat/completions",
-    theme: "is-provider-deepseek"
+    theme: "is-provider-deepseek",
+    models: []
   },
   {
     id: "moonshot-kimi",
     label: "Moonshot 月之暗面（Kimi）",
     endpoint: "https://api.moonshot.ai/v1/chat/completions",
-    theme: "is-provider-moonshot"
+    theme: "is-provider-moonshot",
+    models: []
   },
   {
     id: "tencent-tokenhub",
     label: "腾讯云 TokenHub",
     endpoint: "https://tokenhub.tencentmaas.com/v1/chat/completions",
-    theme: "is-provider-tencent"
+    theme: "is-provider-tencent",
+    models: []
   },
   {
     id: "baidu-qianfan",
     label: "百度千帆",
     endpoint: "https://qianfan.baidubce.com/v2/chat/completions",
-    theme: "is-provider-baidu"
+    theme: "is-provider-baidu",
+    models: []
   },
   {
     id: "volcengine-ark",
     label: "火山引擎方舟",
     endpoint: "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
-    theme: "is-provider-volc"
+    theme: "is-provider-volc",
+    models: []
   },
   {
     id: "siliconflow",
     label: "硅基流动",
     endpoint: "https://api.siliconflow.cn/v1/chat/completions",
-    theme: "is-provider-silicon"
+    theme: "is-provider-silicon",
+    models: []
   },
   {
     id: "openrouter",
     label: "OpenRouter",
     endpoint: "https://openrouter.ai/api/v1/chat/completions",
-    theme: "is-provider-openrouter"
-  }
+    theme: "is-provider-openrouter",
+    models: []
+  },
+  { id: "kaipai", label: "开拍", endpoint: "https://webapi-action-skill.meitu.com", theme: "is-provider-aliyun", models: [] }
 ];
 
 const HOME_MODULE_LABELS = {
@@ -233,13 +317,14 @@ function buildProviderCatalog(baseList = PROVIDER_BASES, remoteProviders = []) {
   const remoteMap = new Map((Array.isArray(remoteProviders) ? remoteProviders : []).map((item) => [String(item?.id || "").trim(), item]));
   return baseList.map((item) => {
     const remote = remoteMap.get(item.id) || {};
+    const remoteModels = Array.isArray(remote?.models) ? remote.models : [];
     return {
       id: item.id,
       label: String(remote?.label || item.label || "").trim(),
       endpoint: String(remote?.endpoint || item.endpoint || "").trim(),
       theme: item.theme,
       updatedAt: remote?.updatedAt || null,
-      models: Array.isArray(remote?.models) ? remote.models : []
+      models: remoteModels.length ? remoteModels : (Array.isArray(item?.models) ? item.models : [])
     };
   });
 }
@@ -488,8 +573,12 @@ export const route = {
               <input id="provider-endpoint" type="text" readonly />
             </div>
             <div class="field">
-              <div class="label">API Key</div>
+              <div class="label" id="provider-api-key-label">API Key</div>
               <input id="provider-api-key" type="password" placeholder="输入后会加密保存到本地，仅当前软件账号可读取" />
+            </div>
+            <div class="field" id="provider-secret-key-field" hidden>
+              <div class="label">Secret Key（SK）</div>
+              <input id="provider-secret-key" type="password" autocomplete="new-password" placeholder="开拍 Secret Key，与 AK 一起加密保存" />
             </div>
             <div class="hint" id="provider-key-hint">未保存</div>
           </div>
@@ -517,9 +606,20 @@ export const route = {
                 <select id="cloud-provider"></select>
               </div>
               <div class="field">
-                <div class="label">模型</div>
+                <div class="label">模型 <span class="label-tip">可在下方手动添加目录里没有的模型</span></div>
                 <select id="cloud-model"></select>
               </div>
+            </div>
+            <div class="model-custom-box">
+              <div class="model-custom-head">
+                <span class="model-custom-title">手动添加模型到本平台</span>
+                <span class="model-custom-hint" id="cloud-custom-count">本平台已自定义 0 个</span>
+              </div>
+              <div class="model-custom-row">
+                <input id="cloud-custom-model-input" type="text" placeholder="输入模型 ID，例如 qwen-plus / deepseek-chat" />
+                <button class="btn" id="cloud-custom-add" type="button">加入列表</button>
+              </div>
+              <div class="model-custom-list" id="cloud-custom-list"></div>
             </div>
             <div class="field">
               <div class="label">服务名称</div>
@@ -593,6 +693,10 @@ export const route = {
     const cloudProviderKeyState = root.querySelector("#cloud-provider-key-state");
     const cloudAbilityPreview = root.querySelector("#cloud-ability-preview");
     const cloudModulePreview = root.querySelector("#cloud-module-preview");
+    const cloudCustomInput = root.querySelector("#cloud-custom-model-input");
+    const cloudCustomAddBtn = root.querySelector("#cloud-custom-add");
+    const cloudCustomList = root.querySelector("#cloud-custom-list");
+    const cloudCustomCount = root.querySelector("#cloud-custom-count");
     const catalogSyncPill = root.querySelector("#catalog-sync-pill");
     const cloudCard = root.querySelector(".model-cloud-card");
 
@@ -1058,18 +1162,41 @@ export const route = {
     const fillProviderOptions = () => {
       cloudProviderSel.innerHTML = getCatalogProviders().map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</option>`).join("");
     };
+    // 下拉框选项 = 目录模型 + 本平台自定义模型（合并去重）。
+    const getMergedCloudModels = (providerId) => mergeModelsWithCustom(providerId, getProviderModels(providerId));
+
+    // 渲染“本平台自定义模型” chips（带删除按钮），并更新计数。
+    const renderCustomModelChips = () => {
+      const providerId = cloudProviderSel.value;
+      const custom = getCustomModels(providerId);
+      cloudCustomCount.textContent = `本平台已自定义 ${custom.length} 个`;
+      if (!custom.length) {
+        cloudCustomList.innerHTML = `<span class="model-custom-empty">还没有自定义模型，输入模型 ID 后点“加入列表”。</span>`;
+        return;
+      }
+      cloudCustomList.innerHTML = custom
+        .map((item) => {
+          const name = item.label || item.id;
+          return `<span class="model-custom-chip" title="${escapeHtml(item.id)}">
+            <span class="model-custom-chip-name">${escapeHtml(name)}</span>
+            <button class="model-custom-chip-del" type="button" data-model-id="${escapeHtml(item.id)}" title="从本平台移除">×</button>
+          </span>`;
+        })
+        .join("");
+    };
+
     const renderCloudModelOptions = (e) => {
       const preserveValue = !!e;
       const provider = getProviderRuntime(cloudProviderSel.value);
-      const models = getProviderModels(provider.id);
-      
+      const models = getMergedCloudModels(provider.id);
+
       if (!preserveValue) {
         cloudModelSel.innerHTML = models.length
-          ? models.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</option>`).join("")
-          : `<option value="">当前平台暂无可用模型</option>`;
+          ? models.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}${isCustomModel(item) ? "（自定义）" : ""}</option>`).join("")
+          : `<option value="">当前平台暂无可用模型，可在下方手动添加</option>`;
         cloudEndpointInput.value = String(provider?.endpoint || "");
       }
-      
+
       const selectedModel = models.find((item) => item.id === String(cloudModelSel.value || "").trim()) || models[0] || null;
       const abilities = Array.isArray(selectedModel?.abilities) ? selectedModel.abilities : [];
       const moduleKeys = Array.isArray(selectedModel?.moduleKeys) ? selectedModel.moduleKeys : [];
@@ -1077,12 +1204,13 @@ export const route = {
         ? abilities.map((item) => `<span class="pill">${escapeHtml(item)}</span>`).join("")
         : `<span class="pill">暂无标签</span>`;
       cloudModulePreview.innerHTML = renderModulePills(moduleKeys);
-      
+
       if (!preserveValue || !String(cloudNameInput.value || "").trim()) {
         cloudNameInput.value = `${provider.label}-${selectedModel?.label || selectedModel?.id || "模型"}`;
       } else if (preserveValue && selectedModel) {
         cloudNameInput.value = `${provider.label}-${selectedModel?.label || selectedModel?.id || "模型"}`;
       }
+      renderCustomModelChips();
     };
     const updateCloudProviderKeyState = async () => {
       const provider = getProviderRuntime(cloudProviderSel.value);
@@ -1110,27 +1238,42 @@ export const route = {
       const record = findSecretRecordForOwner(getLlmProviderSecrets(), provider.id, owner);
       providerOwnerName.value = String(record?.ownerAccount || owner.account || owner.phone || "").trim();
       providerApiKey.value = "";
+      root.querySelector("#provider-secret-key").value = "";
+      root.querySelector("#provider-secret-key-field").hidden = provider.id !== "kaipai";
+      root.querySelector("#provider-api-key-label").textContent = provider.id === "kaipai" ? "Access Key（AK）" : "API Key";
+      providerApiKey.placeholder = provider.id === "kaipai" ? "开拍 Access Key" : "输入后会加密保存到本地，仅当前软件账号可读取";
       const dec = await decryptApiKeyRecord(record, owner);
-      providerKeyHint.textContent = dec?.ok && dec?.apiKey ? `当前已保存：${maskKey(dec.apiKey)}` : record?.ownerAccount ? `已为账号 ${record.ownerAccount} 保存` : dec?.message || "未保存";
+      providerKeyHint.textContent = dec?.ok && dec?.apiKey ? (provider.id === "kaipai" ? "Access Key / Secret Key 已加密保存" : `当前已保存：${maskKey(dec.apiKey)}`) : record?.ownerAccount ? `已为账号 ${record.ownerAccount} 保存` : dec?.message || "未保存";
       providerOverlay.hidden = false;
       providerModal.hidden = false;
       providerApiKey.focus();
     };
     const closeProviderModal = () => {
+      root.querySelector("#provider-secret-key").value = "";
       providerOverlay.hidden = true;
       providerModal.hidden = true;
       providerEditingId = "";
       providerApiKey.value = "";
       providerOwnerName.value = "";
     };
-    const openCloudModal = async () => {
+    let cloudEditingId="";
+    const openCloudModal = async (editingItem = null) => {
+      if(!editingItem?.id)editingItem=null;
+      cloudEditingId=editingItem?.id||"";
       await syncCatalogFromCloud({ silent: true });
       fillProviderOptions();
       cloudProviderSel.value = getCatalogProviders()[0]?.id || "";
       cloudNameInput.value = "";
+      cloudCustomInput.value = "";
       cloudSystemInput.value = "You are a helpful assistant.";
       renderCloudModelOptions();
       await updateCloudProviderKeyState();
+      if(editingItem){
+        cloudProviderSel.value=editingItem.providerId;renderCloudModelOptions();
+        cloudCustomInput.value=editingItem.model;cloudNameInput.value=editingItem.isPublicShared?'自定义-'+editingItem.model:editingItem.name;
+        cloudSystemInput.value=editingItem.systemPrompt||'You are a helpful assistant.';await updateCloudProviderKeyState();
+      }
+      cloudModal.querySelector('.modal-title').textContent=editingItem?'自定义选择模型（使用本账号平台凭证）':'添加云端模型';
       cloudOverlay.hidden = false;
       cloudModal.hidden = false;
       requestAnimationFrame(() => {
@@ -1200,7 +1343,7 @@ export const route = {
         const ownerText = allRecords.length ? `已保存 ${allRecords.length} 个账号凭证` : "暂无已保存凭证";
         const providerUpdatedText = provider.updatedAt ? `目录更新 ${fmtDateTime(provider.updatedAt)}` : "";
         const keyPreviewHtml = dec?.ok && dec?.apiKey
-          ? renderMaskedKeyHtml(dec.apiKey)
+          ? (provider.id === "kaipai" ? "Access Key / Secret Key 已加密保存" : renderMaskedKeyHtml(dec.apiKey))
           : escapeHtml(dec?.locked ? "当前凭证仅对应软件账号可读取。" : "当前账号还未保存 Key。");
         const providerDescText = dec?.ok && dec?.apiKey
           ? `归属账号：${owner.account || owner.phone || "未登录"}`
@@ -1235,12 +1378,20 @@ export const route = {
                 <div class="info-primary" title="${escapeHtml(ownerText)}">${escapeHtml(ownerText)}</div>
                 <div class="info-secondary" title="${escapeHtml(providerDescText)}">${escapeHtml(providerDescText)}</div>
               </div>
-              <button class="btn ${rec ? "" : "btn-primary"}" data-provider-act="config" data-provider-id="${escapeHtml(provider.id)}">${rec ? "更新凭证" : "设置凭证"}</button>
+              <button class="btn" data-provider-act="login" data-provider-id="${escapeHtml(provider.id)}">平台账号登录</button><button class="btn" data-provider-act="read" data-provider-id="${escapeHtml(provider.id)}">读取API模型目录</button><button class="btn ${rec ? "" : "btn-primary"}" data-provider-act="config" data-provider-id="${escapeHtml(provider.id)}">${rec ? "更新凭证" : "设置凭证"}</button>
             </div>
           </div>
         `);
       }
       providerGrid.innerHTML = cards.join("");
+      providerGrid.querySelectorAll("[data-provider-act='login']").forEach(btn=>btn.onclick=()=>{const url=consoles[btn.dataset.providerId];if(url)window.api.shell.openExternal({url});else toast('此平台未配置官方入口');});
+      providerGrid.querySelectorAll("[data-provider-act='read']").forEach(btn=>btn.onclick=async()=>{btn.disabled=true;try{
+        const providerId=btn.dataset.providerId,key=await decryptApiKeyRecord(findSecretRecordForOwner(getLlmProviderSecrets(),providerId),getCurrentOwner());
+        const r=await window.api.platformModels.list({providerId,apiKey:key?.apiKey});if(!r.ok){toast(r.message);return;}
+        for(const model of r.models){const moduleKeys=allowedModules({model:model.id});if(moduleKeys.length)addCustomModel(providerId,{id:model.id,label:model.id,moduleKeys,abilities:[],summary:'API目录可见；权限及免费额度未核实'});}
+        toast(`已读取${r.models.length}个目录模型；目录可见不保证可推理或有免费额度。可在添加云模型中选择已识别类别的模型。`);
+      }catch{toast('读取失败，请核实凭证');}finally{btn.disabled=false;}});
+
       providerGrid.querySelectorAll("[data-provider-act='config']").forEach((btn) => {
         btn.addEventListener("click", () => openProviderModal(btn.getAttribute("data-provider-id")));
       });
@@ -1269,7 +1420,7 @@ export const route = {
         const usage = summarizeUsageByCloudId(usageLogs, item.id);
         const isPublicShared = item?.isPublicShared === true;
         const keyState = isPublicShared
-          ? { ok: true, message: "公用云端大模型已内置可用凭证" }
+          ? { ok: true, message: "公用云端模型已内置凭证，额度未核实" }
           : await decryptApiKeyRecord(findSecretRecordForOwner(secrets, provider.id, owner), owner);
         const occupiedModules = getSelectedModuleUsagesForCloud(item.id);
         const abilityHtml = Array.isArray(item.abilities) && item.abilities.length
@@ -1286,22 +1437,22 @@ export const route = {
                 <span class="pill ${provider.theme}">${escapeHtml(provider.label)}</span>
                 <span class="model-name">${escapeHtml(item.name || item.catalogModelLabel || item.model || "未命名云模型")}</span>
                 ${item.badge ? `<span class="pill">${escapeHtml(item.badge)}</span>` : ""}
-                ${isPublicShared ? `<span class="pill is-ok">固定公用</span>` : ""}
+                ${isPublicShared ? `<span class="pill">推荐模型 · 可替换</span>` : ""}
                 <span class="pill ${item.enabled === false ? "" : "is-ok"}">${item.enabled === false ? "已停用" : "已启用"}</span>
               </div>
-              <div class="card-actions">
-                ${isPublicShared ? "" : `<button class="btn ${item.enabled === false ? "btn-primary" : ""}" data-cloud-act="toggle" data-id="${escapeHtml(item.id)}">${item.enabled === false ? "启用" : "停用"}</button>`}
-                ${isPublicShared ? "" : `<button class="btn btn-danger" data-cloud-act="remove" data-id="${escapeHtml(item.id)}">移除</button>`}
+              <div class="card-actions"><button class="btn" data-cloud-act="modules" data-id="${escapeHtml(item.id)}">激活使用菜单</button>
+                <button class="btn" data-cloud-act="edit" data-id="${escapeHtml(item.id)}">自定义选择模型</button><button class="btn ${item.enabled === false ? "btn-primary" : ""}" data-cloud-act="toggle" data-id="${escapeHtml(item.id)}">${item.enabled === false ? "启用" : "停用"}</button>
+                <button class="btn btn-danger" data-cloud-act="remove" data-id="${escapeHtml(item.id)}">移除</button>
               </div>
             </div>
             <div class="model-item-body">
               <div class="model-kv"><span class="k">模型</span><span class="v mono">${escapeHtml(item.model || "")}</span></div>
               <div class="model-kv"><span class="k">接口</span><span class="v mono">${escapeHtml(item.endpoint || provider.endpoint || "")}</span></div>
-              <div class="model-kv"><span class="k">Key</span><span class="v">${escapeHtml(isPublicShared ? "公用模型已内置，无需用户单独配置" : keyState?.ok ? `当前账号可用 ${maskKey(keyState.apiKey)}` : keyState?.message || "未保存")}</span></div>
+              <div class="model-kv"><span class="k">额度</span><span class="v">未核实：登录控制台确认免费额度及有效期；已保存Key不等于已验证可用</span></div><div class="model-kv"><span class="k">Key</span><span class="v">${escapeHtml(isPublicShared ? "公用模型已内置，无需用户单独配置" : keyState?.ok ? `当前账号已保存 ${maskKey(keyState.apiKey)}` : keyState?.message || "未保存")}</span></div>
               <div class="model-kv"><span class="k">能力</span><span class="v"><div class="model-chip-list">${abilityHtml}</div></span></div>
               <div class="model-kv"><span class="k">模块</span><span class="v"><div class="model-chip-list">${scopeHtml}</div></span></div>
               <div class="model-kv"><span class="k">占用</span><span class="v"><div class="model-chip-list">${usingHtml}</div></span></div>
-              ${item.summary ? `<div class="model-kv"><span class="k">简介</span><span class="v">${escapeHtml(item.summary)}</span></div>` : ""}
+              ${item.summary ? `<div class="model-kv"><span class="k">简介</span><span class="v">${escapeHtml(isPublicShared?"平台推荐模型，可自定义替换、停用或移除；替换后使用本账号平台凭证。":item.summary)}</span></div>` : ""}
               <div class="model-cloud-stats">
                 <div class="model-stat-box"><div class="k">累计调用</div><div class="v">${fmtNumber(usage.requests)}</div></div>
                 <div class="model-stat-box"><div class="k">总Token</div><div class="v">${fmtNumber(usage.totalTokens)}</div></div>
@@ -1314,10 +1465,12 @@ export const route = {
       }
       cloudArea.innerHTML = `<div class="model-list">${cards.join("")}</div>`;
       cloudArea.querySelectorAll("[data-cloud-act]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", async () => {
           const act = btn.getAttribute("data-cloud-act");
           const id = btn.getAttribute("data-id");
           if (!id) return;
+          if(act==='edit'){await openCloudModal(getCloudLlms().find(m=>m.id===id));return;}
+          if(act==='modules'){const item=getCloudLlms().find(m=>m.id===id);const keys=await chooseModules(item);if(keys){setCloudLlms(getCloudLlms().map(m=>m.id===id?{...m,supportedModuleKeys:allowedModules(m),moduleKeys:keys,enabled:keys.length>0}:m));await renderAll();}return;}
           if (act === "toggle") {
             const next = getCloudLlms().map((item) => (item.id === id ? { ...item, enabled: item.enabled === false } : item));
             setCloudLlms(next);
@@ -1521,10 +1674,50 @@ export const route = {
     });
     cloudProviderSel.addEventListener("change", async () => {
       cloudNameInput.value = "";
+      cloudCustomInput.value = "";
       renderCloudModelOptions();
       await updateCloudProviderKeyState();
     });
-    cloudModelSel.addEventListener("change", renderCloudModelOptions);
+    cloudModelSel.addEventListener("change", e => {cloudCustomInput.value="";renderCloudModelOptions(e);});
+
+    // 手动添加模型到当前平台：加入列表后同步刷新下拉框与 chips。
+    const handleAddCustomModel = async () => {
+      const providerId = cloudProviderSel.value;
+      const modelId = String(cloudCustomInput.value || "").trim();
+      if (!modelId) {
+        toast("请先输入模型 ID。", { type: "warn" });
+        cloudCustomInput.focus();
+        return;
+      }
+      const result = addCustomModel(providerId, { id: modelId, label: modelId });
+      if (!result.ok) {
+        toast(result.message || "添加失败。", { type: "warn" });
+        return;
+      }
+      cloudCustomInput.value = "";
+      renderCloudModelOptions();
+      cloudModelSel.value = modelId;
+      renderCloudModelOptions({ preserve: true });
+      toast(`已加入本平台模型列表：${modelId}`);
+    };
+    cloudCustomAddBtn.addEventListener("click", handleAddCustomModel);
+    cloudCustomInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handleAddCustomModel();
+      }
+    });
+    // 删除自定义模型（事件委托）。
+    cloudCustomList.addEventListener("click", (e) => {
+      const btn = e.target.closest(".model-custom-chip-del");
+      if (!btn) return;
+      const modelId = String(btn.getAttribute("data-model-id") || "").trim();
+      if (!modelId) return;
+      removeCustomModel(cloudProviderSel.value, modelId);
+      renderCloudModelOptions();
+      toast(`已从本平台移除：${modelId}`);
+    });
+
     root.querySelector("#cloud-provider-key-config").addEventListener("click", () => openProviderModal(cloudProviderSel.value));
 
     root.querySelector("#provider-modal-close").addEventListener("click", closeProviderModal);
@@ -1535,7 +1728,12 @@ export const route = {
       const provider = getProviderRuntime(providerEditingId);
       const currentOwner = getCurrentOwner();
       const ownerAccount = String(providerOwnerName.value || "").trim();
-      const apiKey = String(providerApiKey.value || "").trim();
+      let apiKey = String(providerApiKey.value || "").trim();
+      if (provider.id === "kaipai") {
+        const sk = root.querySelector("#provider-secret-key").value.trim();
+        if (!apiKey || !sk) { toast("请同时填写开拍 Access Key 与 Secret Key。"); return; }
+        apiKey = JSON.stringify({ ak: apiKey, sk });
+      }
       if (!ownerAccount) {
         toast("请输入归属账号。");
         return;
@@ -1748,21 +1946,37 @@ export const route = {
         toast("请先为当前平台保存可用的 API Key。");
         return;
       }
-      const selectedModel = getProviderModels(provider.id).find((item) => item.id === String(cloudModelSel.value || "").trim());
+      // 手动输入框有值时优先用它（填了就用填的）；否则用下拉框选中的模型（含自定义）。
+      const chosenId = String(cloudModelSel.value || "").trim();
+      const manualId = String(cloudCustomInput.value || "").trim();
+      const merged = getMergedCloudModels(provider.id);
+      let selectedModel = null;
+      const manualFallback = (id) => ({
+        id,
+        label: id,
+        source: "custom",
+        abilities: ["对话大模型", "文本生成"],
+        moduleKeys: ["copy", "hotcopy", "meta", "ipbrain"]
+      });
+      if (manualId) {
+        selectedModel = merged.find((item) => item.id.toLowerCase() === manualId.toLowerCase()) || manualFallback(manualId);
+      } else if (chosenId) {
+        selectedModel = merged.find((item) => item.id === chosenId) || manualFallback(chosenId);
+      }
       if (!selectedModel?.id) {
-        toast("请选择要添加的模型。");
+        toast("请选择模型，或在下方手动输入模型 ID。");
         return;
       }
       const all = getCloudLlms();
       const duplicated = all
         .filter((item) => item?.isPublicShared !== true)
-        .some((item) => String(item.providerId || "").trim() === provider.id && String(item.model || "").trim() === selectedModel.id);
-      if (duplicated) {
+        .some((item) => item.id!==cloudEditingId && String(item.providerId || "").trim() === provider.id && String(item.model || "").trim() === selectedModel.id);
+      if (duplicated && !cloudEditingId) {
         toast("该云模型已添加，无需重复添加。");
         return;
       }
       const item = {
-        id: nowId(),
+        id: cloudEditingId||nowId(),
         name: String(cloudNameInput.value || "").trim() || `${provider.label}-${selectedModel.label}`,
         providerId: provider.id,
         providerLabel: provider.label,
@@ -1777,7 +1991,7 @@ export const route = {
         systemPrompt: String(cloudSystemInput.value || "").trim(),
         createdAt: Date.now()
       };
-      const next = [item, ...all];
+      const next = [item, ...all.filter(old=>old.id!==cloudEditingId)];
       setCloudLlms(next);
       if (!getActiveCloudLlmId()) setActiveCloudLlmId(item.id);
       closeCloudModal();

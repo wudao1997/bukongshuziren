@@ -1,0 +1,37 @@
+/* 首页本地/云端配置、剪辑设置和文件定位按钮的视觉与交互。 */
+.home-config-tabs { display:flex; gap:6px; padding:5px; margin-bottom:16px; border-radius:14px; background:#f2f1fa; }
+.home-config-tabs button { flex:1; border:0; border-radius:10px; padding:11px 8px; background:transparent; color:#66627a; cursor:pointer; font:inherit; font-weight:600; transition:background .16s,box-shadow .16s,color .16s; }
+.home-config-tabs button.is-active { background:#fff; color:#6c51e8; box-shadow:0 2px 8px #493f7a15; }
+.home-config-tabs button:hover { color:#6046d4; }
+.home-config-tabs button:focus-visible,.home-result-location:focus-visible { outline:3px solid #b9abff; outline-offset:2px; }
+#home-sub-manual[hidden],#home-sub-cloud[hidden],#home-edit-green-settings[hidden] { display:none!important; }
+.home-cloud-config { padding:16px; border:1px solid #e2dcff; border-radius:14px; background:linear-gradient(140deg,#faf8ff,#fff); }
+.home-cloud-header { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+.home-cloud-config p { line-height:1.8; }
+.home-cloud-status { margin-top:14px; padding:10px; border-radius:9px; background:#f2efff; overflow-wrap:anywhere; }
+.home-edit-settings { margin-top:12px; padding:12px; border:1px solid #eceaf4; border-radius:12px; }
+.home-edit-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.home-edit-settings label { display:grid; gap:6px; font-size:12px; color:#686477; }
+.home-edit-settings .hint { line-height:1.7; }
+#home-edit-green-settings { display:grid; gap:10px; padding-top:12px; border-top:1px solid #eceaf4; }
+.home-result-location { margin-left:auto; }
+.home-result-location:disabled { opacity:.45; cursor:not-allowed; }
+@media(max-width:480px) { .home-edit-grid { grid-template-columns:1fr; } }
+
+/* 开拍网感模板选择窗口：真实候选列表、搜索、选中状态与无封面降级。 */
+.kaipai-template-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0; padding:12px; border:1px solid #e5defa; border-radius:12px; background:#fff; }
+.kaipai-template-dialog { width:min(920px,90vw); max-height:85vh; padding:24px; color:#302b42; background:#fcfbff; border:1px solid #dcd5f1; border-radius:18px; box-shadow:0 24px 80px #21153a45; }
+.kaipai-template-dialog::backdrop { background:#16112488; backdrop-filter:blur(3px); }
+.kaipai-template-dialog header { display:flex; gap:16px; justify-content:space-between; align-items:flex-start; }
+.kaipai-template-dialog header strong { font-size:20px; }
+.kaipai-template-toolbar { display:flex; flex-wrap:wrap; gap:10px; margin:16px 0; }
+.kaipai-template-toolbar input { flex:1; min-width:180px; }
+.kaipai-template-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:14px; }
+.kaipai-template-card { display:grid; gap:8px; padding:8px; border:2px solid transparent; border-radius:13px; background:#fff; color:inherit; text-align:left; cursor:pointer; transition:transform .15s,border-color .15s; }
+.kaipai-template-card:hover { border-color:#b4a0fb; transform:translateY(-2px); }
+.kaipai-template-card:focus-visible { outline:3px solid #b4a0fb; outline-offset:2px; }
+.kaipai-template-card[aria-pressed="true"] { border-color:#7b5aef; background:#f3efff; }
+.kaipai-template-cover { position:relative; aspect-ratio:3/4; display:grid; place-items:center; background:linear-gradient(135deg,#ede8fb,#ddd4f7); color:#70569c; overflow:hidden; border-radius:8px; }
+.kaipai-template-cover img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.kaipai-template-cover video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.kaipai-template-card small { overflow-wrap:anywhere; color:#82788e; }

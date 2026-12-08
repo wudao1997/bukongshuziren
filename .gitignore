@@ -57,3 +57,16 @@ Thumbs.db
 
 # Local audit output
 privacy-scan-report.txt
+
+# Personal project records and large AI resources
+models/
+*.har
+Codex对话记录.md
+TRAE对话记录.md
+AGENTS.md
+*.exe
+*.zip
+*.7z
+*.mp4
+*.wav
+*.mp3

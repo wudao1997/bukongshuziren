@@ -1,5 +1,20 @@
 import { elFromHTML } from "../ui.js";
 
+const AVATAR_CATEGORY_LABELS = {
+  general: "通用数字人",
+  voice_sync: "人声同步"
+};
+
+const HOME_ACTIVE_AVATAR_KEY = "ipfactory.home.activeAvatarId";
+
+function normalizeAvatarCategory(value) {
+  return String(value || "").trim() === "voice_sync" ? "voice_sync" : "general";
+}
+
+function getAvatarCategoryLabel(value) {
+  return AVATAR_CATEGORY_LABELS[normalizeAvatarCategory(value)] || AVATAR_CATEGORY_LABELS.general;
+}
+
 export const route = {
   path: "/avatar-library",
   title: "数字人形象",
@@ -17,11 +32,16 @@ export const route = {
           </div>
         </div>
 
+        <div class="avatar-scene-panel">
+          <div class="avatar-scene-tabs" id="avatar-scene-tabs"></div>
+          <div class="avatar-scene-tip">“人声同步”分类会优先用于测试阿里云百炼 VideoRetalk + ffmpeg + 现有 TTS，只在原视频人物上做口型修改，并保持原视频尺寸。</div>
+        </div>
+
         <div class="avatar-grid" id="avatar-grid"></div>
 
         <div class="avatar-empty" id="avatar-empty" hidden>
           <div class="avatar-empty-icon">📁</div>
-          <div class="avatar-empty-title">暂无记录</div>
+          <div class="avatar-empty-title" id="avatar-empty-title">暂无记录</div>
         </div>
 
         <div class="modal-overlay" id="avatar-modal-overlay" hidden></div>
@@ -35,6 +55,15 @@ export const route = {
               <div class="field">
                 <div class="label">名称</div>
                 <input id="avatar-name" type="text" placeholder="例如：口播-小美" />
+              </div>
+
+              <div class="field">
+                <div class="label">分类</div>
+                <select id="avatar-category">
+                  <option value="general">通用数字人</option>
+                  <option value="voice_sync">人声同步</option>
+                </select>
+                <div class="hint">“人声同步”会优先用于原视频人物口型修改测试。</div>
               </div>
 
               <div class="field">
@@ -136,6 +165,8 @@ export const route = {
 
     const avatarGrid = root.querySelector("#avatar-grid");
     const avatarEmpty = root.querySelector("#avatar-empty");
+    const avatarEmptyTitle = root.querySelector("#avatar-empty-title");
+    const avatarSceneTabs = root.querySelector("#avatar-scene-tabs");
     const btnRefresh = root.querySelector("#btn-refresh");
 
     const modalOverlay = root.querySelector("#avatar-modal-overlay");
@@ -144,6 +175,7 @@ export const route = {
     const modalCancel = root.querySelector("#avatar-cancel");
     const modalSave = root.querySelector("#avatar-save");
     const nameInput = root.querySelector("#avatar-name");
+    const categoryInput = root.querySelector("#avatar-category");
     const drop = root.querySelector("#avatar-drop");
     const pickBtn = root.querySelector("#avatar-pick");
     const repickBtn = root.querySelector("#avatar-repick");
@@ -164,11 +196,13 @@ export const route = {
     let pendingDeleteId = "";
     let editingId = "";
     let editingDraftName = "";
+    let activeCategoryFilter = "all";
     let reloadPromise = null;
 
     const openModal = () => {
       pickedVideoPath = "";
       nameInput.value = "";
+      categoryInput.value = activeCategoryFilter === "voice_sync" ? "voice_sync" : "general";
       modalSave.disabled = true;
       dropInner.hidden = false;
       previewWrap.hidden = true;
@@ -203,6 +237,27 @@ export const route = {
 
     const isVideoExtOk = (p) => /\.(mp4|mov|mkv|webm)$/i.test(String(p || ""));
 
+    const countByCategory = (category) => (avatars || []).filter((item) => normalizeAvatarCategory(item?.category) === category).length;
+
+    const renderSceneTabs = () => {
+      if (!avatarSceneTabs) return;
+      const tabDefs = [
+        { value: "all", label: "全部", count: (avatars || []).length },
+        { value: "general", label: "通用数字人", count: countByCategory("general") },
+        { value: "voice_sync", label: "人声同步", count: countByCategory("voice_sync") }
+      ];
+      avatarSceneTabs.innerHTML = tabDefs
+        .map(
+          (tab) => `
+            <button class="avatar-scene-tab ${activeCategoryFilter === tab.value ? "is-active" : ""}" type="button" data-category-filter="${tab.value}">
+              <span>${tab.label}</span>
+              <span class="avatar-scene-count">${tab.count}</span>
+            </button>
+          `
+        )
+        .join("");
+    };
+
     const setPickedVideo = (fp) => {
       const filePath = String(fp || "").trim();
       if (!filePath) return;
@@ -221,10 +276,17 @@ export const route = {
     };
 
     const render = () => {
-      avatarGrid.innerHTML = (avatars || [])
+      renderSceneTabs();
+      const visibleAvatars = (avatars || []).filter((item) => {
+        if (activeCategoryFilter === "all") return true;
+        return normalizeAvatarCategory(item?.category) === activeCategoryFilter;
+      });
+      avatarGrid.innerHTML = visibleAvatars
         .map((a) => {
           const id = String(a?.id || "");
           const name = String(a?.name || "").trim() || "未命名";
+          const category = normalizeAvatarCategory(a?.category);
+          const categoryLabel = getAvatarCategoryLabel(category);
           const thumb = String(a?.thumbPath || "");
           const video = String(a?.videoPath || "");
           const w = Number(a?.width || 0);
@@ -266,16 +328,27 @@ export const route = {
                 </div>
               </div>
               <div class="avatar-stats">
+                <span class="chip avatar-category-chip ${category === "voice_sync" ? "is-voice-sync" : ""}">${categoryLabel}</span>
                 <span class="chip">${res}</span>
                 <span class="chip">${durTxt}</span>
                 <span class="chip">${fpsTxt}</span>
+              </div>
+              <div class="avatar-card-actions-row">
+                <select class="avatar-category-select" data-id="${id}">
+                  <option value="general" ${category === "general" ? "selected" : ""}>通用数字人</option>
+                  <option value="voice_sync" ${category === "voice_sync" ? "selected" : ""}>人声同步</option>
+                </select>
+                <button class="btn" type="button" data-act="test">去首页测试</button>
               </div>
               <div class="avatar-card-meta mono" title="${video}">${video ? video.split(/[\\/]/).pop() : ""}</div>
             </div>
           `;
         })
         .join("");
-      avatarEmpty.hidden = (avatars || []).length > 0;
+      avatarEmpty.hidden = visibleAvatars.length > 0;
+      if (avatarEmptyTitle) {
+        avatarEmptyTitle.textContent = activeCategoryFilter === "voice_sync" ? "暂无“人声同步”分类形象" : "暂无记录";
+      }
     };
 
     const reload = async () => {
@@ -359,7 +432,7 @@ export const route = {
       modalSave.disabled = true;
       modalSave.textContent = "保存中...";
       try {
-        const res = await window.api.avatar.importVideo({ name, filePath: pickedVideoPath });
+        const res = await window.api.avatar.importVideo({ name, filePath: pickedVideoPath, category: categoryInput.value });
         if (!res?.ok || !res?.item) {
           toast("保存失败，请查看运行日志。");
           return;
@@ -468,10 +541,47 @@ export const route = {
         openConfirm({ id, name: item.name });
         return;
       }
+      if (act === "test") {
+        localStorage.setItem(HOME_ACTIVE_AVATAR_KEY, id);
+        toast(`已选中“${String(item.name || "").trim() || "当前形象"}”，正在前往首页做人声同步测试。`);
+        window.location.hash = "#/home";
+        return;
+      }
       if (act === "reveal") {
         window.api?.avatar?.reveal?.({ id });
         return;
       }
+    });
+
+    avatarGrid.addEventListener("change", (e) => {
+      const select = e.target.closest(".avatar-category-select");
+      if (!select) return;
+      const id = String(select.getAttribute("data-id") || "").trim();
+      const category = normalizeAvatarCategory(select.value);
+      if (!id) return;
+      if (!window.api?.avatar?.updateCategory) {
+        toast("能力未就绪，请重启软件。");
+        return;
+      }
+      window.api.avatar
+        .updateCategory({ id, category })
+        .then((res) => {
+          if (!res?.ok || !res?.item) {
+            toast("分类修改失败，请查看运行日志。");
+            render();
+            return;
+          }
+          avatars = (avatars || []).map((x) => (String(x?.id || "") === id ? res.item : x));
+          render();
+          try {
+            window.dispatchEvent(new CustomEvent("ipfactory:avatarChanged", { detail: { action: "update", item: res.item } }));
+          } catch {}
+          toast(`已改为${getAvatarCategoryLabel(category)}。`);
+        })
+        .catch(() => {
+          toast("分类修改失败，请查看运行日志。");
+          render();
+        });
     });
 
     avatarGrid.addEventListener("input", (e) => {
@@ -527,6 +637,15 @@ export const route = {
     } catch {}
     window.__ipfactoryAvatarLibraryAuthRefresh = refreshCurrentMenu;
     window.addEventListener("ipfactory:authChanged", window.__ipfactoryAvatarLibraryAuthRefresh);
+
+    avatarSceneTabs?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-category-filter]");
+      if (!btn) return;
+      const nextFilter = String(btn.getAttribute("data-category-filter") || "all").trim() || "all";
+      if (activeCategoryFilter === nextFilter) return;
+      activeCategoryFilter = nextFilter;
+      render();
+    });
 
     await reload();
 

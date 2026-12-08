@@ -1,0 +1,24 @@
+/* 克隆出海工作台：沿用工作台紫色主按钮，强化批量队列可读性和键盘反馈。 */
+.chuhai-workspace input[type=number] { width:100%; border:1px solid var(--border,#ddd); padding:10px 12px; border-radius:10px; background:var(--panel,#fff); color:inherit; }
+.chuhai-workspace select { width:100%; }
+.chuhai-workspace table { border-collapse:collapse; min-width:650px; }
+.chuhai-workspace th { color:var(--muted,#737682); font-size:12px; font-weight:600; padding:12px 10px; }
+.chuhai-workspace td { padding:14px 10px; border-top:1px solid var(--border,#eee); vertical-align:top; }
+.chuhai-workspace .hint { line-height:1.7; }
+.chuhai-workspace button:focus-visible,.chuhai-workspace input:focus-visible,.chuhai-workspace select:focus-visible { outline:2px solid #8370ff; outline-offset:2px; }
+.chuhai-workspace dialog { color:var(--text,#252534); background:var(--panel,#fff); }
+.chuhai-workspace dialog::backdrop { background:rgba(25,25,40,.42); }
+.chuhai-workspace .grid.chuhai-grid { grid-template-columns:minmax(300px,360px) minmax(0,1fr); align-items:start; }
+.chuhai-main { min-width:0; display:grid; gap:16px; align-content:start; }
+/* 保留原生播放控件，去掉预览底部控制栏的黑色渐变遮罩（含全屏）。 */
+.chuhai-workspace video::-webkit-media-controls-panel,
+.chuhai-workspace video::-webkit-media-controls-enclosure { background:transparent!important; background-image:none!important; }
+.chuhai-caption-overlay{pointer-events:auto!important;cursor:grab;touch-action:none;user-select:none}.chuhai-caption-overlay:active{cursor:grabbing}.chuhai-caption-overlay:focus-visible{outline:1px dashed #a99cff;outline-offset:6px}
+.chuhai-style-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.chuhai-style-fields label{font-size:12px;display:grid;gap:6px}.chuhai-style-fields input:not([type=checkbox]){width:100%;min-width:0;border:1px solid var(--border,#ddd);border-radius:8px;padding:7px}.chuhai-caption-frame{position:relative;width:100%;max-width:280px;aspect-ratio:9/16;background:#20212a;margin:12px auto;overflow:hidden;border-radius:10px}.chuhai-caption-frame video{width:100%;height:100%;object-fit:contain}.chuhai-caption-overlay{position:absolute;left:6%;right:6%;text-align:center;pointer-events:none;white-space:pre-wrap}.chuhai-task-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.chuhai-task-tabs button[aria-selected=true]{background:#eeeaff;color:#6252d8;border-color:#a99cff}
+.chuhai-workspace .page-header { padding:20px 24px; }
+.chuhai-workspace .page-header h1 { font-size:26px; margin:0 0 8px; }
+.chuhai-workspace .page-header p { margin:0; }
+.chuhai-advanced { margin-top:14px; padding-top:12px; border-top:1px solid var(--border,#eee); }
+.chuhai-advanced summary { cursor:pointer; font-weight:600; padding-bottom:12px; }
+.chuhai-advanced summary:focus-visible { outline:2px solid #8370ff; outline-offset:2px; }
+@media(max-width:980px){.chuhai-workspace .grid.chuhai-grid{grid-template-columns:1fr;}}

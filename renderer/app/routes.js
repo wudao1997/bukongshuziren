@@ -1,4 +1,5 @@
 import { icons } from "./icons.js";
+import { route as cloneOverseas } from './yemian/kelongchuhai.js';
 
 import { route as login } from "./yemian/yonghudenglu.js";
 import { route as accountInfo } from "./yemian/zhanghaoxinxi.js";
@@ -35,6 +36,7 @@ export const routes = [
   login,
   accountInfo,
   home,
+  cloneOverseas,
   monitor,
   parse,
   copywriting,
@@ -66,6 +68,7 @@ export const routes = [
 
 export const navItems = [
   { path: home.path, title: home.title, icon: icons.home },
+  { path: cloneOverseas.path, title: cloneOverseas.title, icon: icons.video },
   { path: monitor.path, title: monitor.title, icon: icons.monitor },
   { path: parse.path, title: parse.title, icon: icons.parse },
   { path: copywriting.path, title: copywriting.title, icon: icons.copy },
@@ -91,6 +94,7 @@ export const navItems = [
 ];
 
 export const menuKeyByPath = {
+  [cloneOverseas.path]: "home",
   [home.path]: "home",
   [monitor.path]: "monitor",
   [parse.path]: "parse",

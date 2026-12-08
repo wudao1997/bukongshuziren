@@ -8,7 +8,7 @@ const { syncBuildRecordArtifacts } = require("./gongneng/dabaojilutongbu");
 // 自动为最新安装包输出目录生成 update.json，避免每次打包后手工补清单文件。
 const projectRoot = __dirname;
 const packageJsonPath = path.join(projectRoot, "package.json");
-const DEFAULT_RELEASE_BASE_URL = String(process.env.APP_UPDATE_RELEASE_BASE_URL || "").trim().replace(/\/+$/, "");
+const DEFAULT_RELEASE_BASE_URL = "https://static.example.invalid/release";
 const DEFAULT_RELEASE_ROOT_DIR_NAME = "release";
 const DEFAULT_RELEASE_SCENE = "desktop";
 

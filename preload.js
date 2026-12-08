@@ -18,6 +18,31 @@ async function invokeIpcWithFallback(channel, payload = undefined, fallback = nu
 }
 
 contextBridge.exposeInMainWorld("api", {
+  platformModels: {list: p => ipcRenderer.invoke('platformModels:list',p)},
+  chuhai: {
+    state: () => ipcRenderer.invoke('chuhai:state'),
+    logs: () => ipcRenderer.invoke('chuhai:logs'),
+    prompts: () => ipcRenderer.invoke('chuhai:prompts'),
+    stop: () => ipcRenderer.invoke('chuhai:stop'),
+    remove: id => ipcRenderer.invoke('chuhai:remove',{id}),
+    voices: () => ipcRenderer.invoke('chuhai:voices'),
+    fontCatalog: () => ipcRenderer.invoke('chuhai:fontCatalog'),
+    restyle: p => ipcRenderer.invoke('chuhai:restyle',p),
+    removeMany: p => ipcRenderer.invoke('chuhai:removeMany',p),
+    exportBatch: p => ipcRenderer.invoke('chuhai:export',p),
+    configure: p => ipcRenderer.invoke('chuhai:configure', p),
+    changeTranslation: p => ipcRenderer.invoke('chuhai:changeTranslation', p),
+    enqueue: p => ipcRenderer.invoke('chuhai:enqueue', p),
+    folder: p => ipcRenderer.invoke('chuhai:folder', p),
+    start: p => ipcRenderer.invoke('chuhai:start',p),
+    pause: () => ipcRenderer.invoke('chuhai:pause'),
+    cancelPending: () => ipcRenderer.invoke('chuhai:cancelPending', {confirmed:true}),
+    retryAll: () => ipcRenderer.invoke('chuhai:retryAll', {confirmed:true}),
+    cancel: id => ipcRenderer.invoke('chuhai:cancel', {id}),
+    retry: id => ipcRenderer.invoke('chuhai:retry', {id, confirmed:true}),
+    moveUp: id => ipcRenderer.invoke('chuhai:moveUp', {id}),
+    edit: p => ipcRenderer.invoke('chuhai:edit', p)
+  },
   versions: () => ({
     chrome: process.versions.chrome,
     node: process.versions.node,
@@ -245,14 +270,16 @@ contextBridge.exposeInMainWorld("api", {
   },
   avatar: {
     list: () => invokeIpcWithFallback("avatar:list", undefined, { ok: false, missingHandler: true, items: [] }),
-    importVideo: ({ name, filePath }) =>
+    importVideo: ({ name, filePath, category }) =>
       invokeIpcWithFallback(
         "avatar:importVideo",
-        { name, filePath },
+        { name, filePath, category },
         { ok: false, missingHandler: true, message: "数字人形象接口未就绪", item: null }
       ),
     updateName: ({ id, name }) =>
       invokeIpcWithFallback("avatar:updateName", { id, name }, { ok: false, missingHandler: true, message: "数字人形象接口未就绪", item: null }),
+    updateCategory: ({ id, category }) =>
+      invokeIpcWithFallback("avatar:updateCategory", { id, category }, { ok: false, missingHandler: true, message: "数字人形象接口未就绪", item: null }),
     remove: ({ id }) => invokeIpcWithFallback("avatar:remove", { id }, { ok: false, missingHandler: true, message: "数字人形象接口未就绪" }),
     reveal: ({ id }) => invokeIpcWithFallback("avatar:reveal", { id }, { ok: false, missingHandler: true, message: "数字人形象接口未就绪" })
   },
@@ -279,9 +306,19 @@ contextBridge.exposeInMainWorld("api", {
       return () => ipcRenderer.removeListener("video:log", handler);
     }
   },
+  kaipai: {
+    templates: (payload) => ipcRenderer.invoke("kaipai:templates", payload),
+    run: (payload) => ipcRenderer.invoke("kaipai:run", payload),
+    cancel: ({ taskId }) => ipcRenderer.invoke("kaipai:cancel", { taskId }),
+    onLog: (callback) => {
+      const handler = (_, data) => callback(data);
+      ipcRenderer.on("kaipai:log", handler);
+      return () => ipcRenderer.removeListener("kaipai:log", handler);
+    }
+  },
   videoEdit: {
-    processSilenceDetection: ({ taskId, inputVideo, silenceThreshold, silenceDuration, minPauseDuration }) =>
-      ipcRenderer.invoke("videoEdit:processSilenceDetection", { taskId, inputVideo, silenceThreshold, silenceDuration, minPauseDuration }),
+    processSilenceDetection: ({ taskId, inputVideo, silenceThreshold, silenceDuration, minPauseDuration, autoCut, greenScreen, backgroundPath, greenSimilarity }) =>
+      ipcRenderer.invoke("videoEdit:processSilenceDetection", { taskId, inputVideo, silenceThreshold, silenceDuration, minPauseDuration, autoCut, greenScreen, backgroundPath, greenSimilarity }),
     cancel: ({ taskId }) => ipcRenderer.invoke("videoEdit:cancel", { taskId })
   },
   subBgm: {
@@ -347,6 +384,7 @@ contextBridge.exposeInMainWorld("api", {
     cancel: ({ taskId }) => ipcRenderer.invoke("cover:cancel", { taskId })
   },
   templateStore: {
+    listLocalWanggan: () => ipcRenderer.invoke("templateStore:listLocalWanggan"),
     saveSubtitleTemplate: ({ template }) => ipcRenderer.invoke("templateStore:saveSubtitleTemplate", { template }),
     saveCoverTemplate: ({ template }) => ipcRenderer.invoke("templateStore:saveCoverTemplate", { template })
   },

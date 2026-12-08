@@ -1,5 +1,6 @@
 import { elFromHTML, pageHeader, topToast } from "../ui.js";
 import HELP_CHANGELOGS from "../data/gengxinrizhi.js";
+import {showUserGuide} from '../gongneng/shiyongzhinan.js';
 
 const FALLBACK_APP_VERSION = "0.1.3";
 
@@ -643,6 +644,7 @@ export const route = {
     });
 
     renderCacheCategorySummary();
+    const guide=document.createElement('section');guide.className='card';guide.style.marginBottom='16px';guide.innerHTML='<h3>软件使用说明</h3><p>从环境配置、首页制作到克隆出海、批量导出与旧文件清理。</p><button class="btn btn-primary">打开使用说明</button>';guide.querySelector('button').onclick=showUserGuide;root.prepend(guide);
 
     return root;
   }

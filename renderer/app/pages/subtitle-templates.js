@@ -1,3 +1,5 @@
+import { prepareTemplateGalleryArtwork, beautifyTemplateStore, createTemplateGalleryPreview } from "../gongneng/mobanfengmianmeihua.js";
+import { ensureLocalWangganTemplates } from "../gongneng/bendiwangganmoban.js";
 import { confirmDialog, elFromHTML, inputChoiceDialog, pageHeader, topToast } from "../ui.js";
 import { compressDataUrlImage, createSubtitleTemplatePreviewDataUrl, pickImageAsDataUrl } from "../gongneng/mobanyulan.js";
 import { buildTemplateFontCss, createTemplatePreviewScheduler, decodeTemplateFontValue, ensureProjectTemplateFonts, mergeTemplatePatch } from "../gongneng/mubanyulantongbu.js";
@@ -79,7 +81,7 @@ export const route = {
                 <div class="stpl-cover-thumb" id="stpl-cover-thumb"></div>
                 <div class="stpl-cover-text">
                   <div class="stpl-cover-title">模板选择封面</div>
-                  <div class="stpl-cover-sub" id="stpl-cover-status">未设置模板封面，将使用当前模板实时生成预览。</div>
+                  <div class="stpl-cover-sub" id="stpl-cover-status">列表使用原创人像展示样式示意；实际排版请查看右侧编辑预览。</div>
                 </div>
               </div>
               <div class="stpl-stage-foot">
@@ -992,7 +994,9 @@ export const route = {
       requestPreviewRender("fonts-loaded");
     };
 
-    let state = ensureStore();
+    await ensureLocalWangganTemplates();
+    await prepareTemplateGalleryArtwork();
+    let state = beautifyTemplateStore("subtitle", ensureStore());
     let activeId = String(state.activeId || "system");
     let active = normalizeTemplateShape(state.templates.find((t) => String(t?.id || "") === activeId) || state.templates[0] || null);
     let dirty = false;
@@ -1289,17 +1293,7 @@ export const route = {
       return parts.join(" ");
     };
 
-    const getSubtitleCardPreview = (tpl) => {
-      const t = tpl && typeof tpl === "object" ? tpl : {};
-      return (
-        String(t.previewCover || "").trim() ||
-        createSubtitleTemplatePreviewDataUrl(t, {
-          titleText: String(t?.title?.text || "").trim() || readHomeTitle() || "标题示例",
-          bodyText: "示例字幕文字",
-          keywordPreview: true
-        })
-      );
-    };
+    const getSubtitleCardPreview = (tpl) => createTemplateGalleryPreview("subtitle", tpl);
 
     const recognizeState = {
       visible: false,
@@ -2401,11 +2395,11 @@ export const route = {
       const hasBg = !!String(active.previewBackground || "").trim();
       stplCoverStatus.textContent = hasCustomCover
         ? hasBg
-          ? "已保存模板封面，且已设置模板底图。首页模板选择会直接显示这张封面。"
-          : "已保存模板封面。首页模板选择会直接显示这张封面。"
+          ? "已保存自定义封面和模板底图；新保存的封面会用于列表展示。"
+          : "已保留模板封面；列表默认展示新版人像示意，可重新保存自定义封面。"
         : hasBg
-          ? "已设置模板底图，当前会按模板参数实时生成选择卡片。"
-          : "未设置模板封面，将使用当前模板实时生成预览。";
+          ? "已设置模板底图；列表展示人像样式示意，实际底图保持不变。"
+          : "列表使用原创人像展示样式示意；实际排版请查看右侧编辑预览。";
     };
 
     const applyPreview = () => {
@@ -3510,13 +3504,14 @@ export const route = {
           backgroundColor: "#ffffff"
         })) || rawPreview;
       updateActive({
-        previewCover: compactPreview
+        previewCover: compactPreview,
+        galleryUseSavedCover: true
       }, { immediateSync: true, refreshList: true });
       toast("已将当前字幕模板画面保存为模板封面。", "success");
     });
     stplCoverClear?.addEventListener("click", () => {
       if (!active) return;
-      updateActive({ previewCover: "" }, { immediateSync: true, refreshList: true });
+      updateActive({ previewCover: "", galleryUseSavedCover: false }, { immediateSync: true, refreshList: true });
     });
     const resolveSubtitleCloudConflictPlan = async (cloudTemplates = [], workingTemplate = {}, conflictTemplate = null) => {
       let working = normalizeTemplateShape(ensureTemplateCloudIdentity("subtitle", workingTemplate));
